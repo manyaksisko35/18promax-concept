@@ -17,13 +17,13 @@ export default function Island() {
   const [on, setOn] = useState<Activity>('three');
   const i = ITEMS.findIndex((x) => x.id === on);
   return (
-    <section id="ada" className="sec" style={{ height: '210svh' }} data-enter="0.3" data-dim="0.3">
+    <section id="ada" className="sec" style={{ height: '210svh' }} data-enter="0.3" data-dim="0">
       <div className="pin island">
         <header className="head-c">
           <h2>Aynı anda üç canlı etkinlik.</h2>
           <p className="lead">Yeniden tasarlanan Dynamic Island’a dokun, büyüsün.</p>
         </header>
-        <Glass className="island-ctl" bezel={30} strength={40} blur={6}>
+        <Glass kind="bar" className="island-ctl">
           <div className="segs has-icons" role="group" aria-label="Canlı etkinlik" style={{ '--i': i, '--n': 4 } as React.CSSProperties}>
             {ITEMS.map(({ id, label, Icon }) => (
               <button

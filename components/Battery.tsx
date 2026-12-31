@@ -35,13 +35,13 @@ export default function Battery() {
   }, [on]);
   const start = minute === null ? null : minute * 60000;
   return (
-    <section id="pil" className="sec" style={{ height: '230svh' }} data-enter="0.3" data-dim="0.55">
+    <section id="pil" className="sec" style={{ height: '230svh' }} data-enter="0.3" data-dim="0.12">
       <div className="pin split is-left battery">
         <div className="copy">
           <h2>
             <span className="big">43 saat</span> video. Tek şarjla.
           </h2>
-          <Glass className="card" bezel={28} strength={38} blur={7}>
+          <Glass className="card">
             <div className="segs" role="group" aria-label="Şarj senaryosu" style={{ '--i': on, '--n': 3 } as React.CSSProperties}>
               {OPTIONS.map((o, i) => (
                 <button key={o.id} type="button" aria-pressed={i === on} onClick={() => setOn(i)}>

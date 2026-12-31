@@ -10,10 +10,11 @@ export default function Performance() {
   const [step, setStep] = useState(0);
   useProgress(sec, (p) => setStep(Math.min(LAYERS.length - 1, Math.max(0, Math.floor((p - 0.22) * 6.6)))));
   return (
-    <section id="performans" className="sec" ref={sec} style={{ height: '340svh' }} data-enter="0.4" data-dim="0.66">
+    <section id="performans" className="sec" ref={sec} style={{ height: '340svh' }} data-enter="0.4" data-dim="0.16">
       <div className="pin split is-left perf">
         <div className="copy">
           <h2>A20 Pro, buharla serinliyor.</h2>
+          <Glass className="layers-box">
           <ol className="layers">
             {LAYERS.map((l, i) => (
               <li key={l.name} className={i === step ? 'is-on' : ''}>
@@ -22,7 +23,8 @@ export default function Performance() {
               </li>
             ))}
           </ol>
-          <Glass className="stats" bezel={26} strength={36} blur={7}>
+          </Glass>
+          <Glass kind="bar" className="stats">
             <div><b>%40</b><span>daha hızlı grafik</span></div>
             <div><b>2 kat</b><span>Neural Engine gücü</span></div>
             <div><b>%50</b><span>daha geniş bellek bandı</span></div>

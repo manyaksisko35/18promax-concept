@@ -4,7 +4,8 @@ import { COLORS, colorById, getColor, subscribeColor, type ColorId } from './col
 const FRAG = /* glsl */ `
 precision highp float;
 uniform sampler2D a, b;
-uniform float mixv, time, scroll, dim;
+uniform float mixv, time, scroll, dim, light;
+uniform vec3 glow[3];
 uniform vec2 res, ptr;
 uniform vec3 tint;
 varying vec2 vUv;
@@ -27,6 +28,18 @@ void main() {
   uv += normalize(q - vec2((ptr.x * 0.5 + 0.5) * aspect, 0.5 - ptr.y * 0.5) + 1e-4) * exp(-d * d * 14.0) * vec2(0.012, 0.007);
   uv = clamp(uv, 0.002, 0.998);
   vec3 c = mix(wall(a, uv), wall(b, uv), smoothstep(0.0, 1.0, clamp(mixv * 1.6 - (1.0 - p.x) * 0.6, 0.0, 1.0)));
+  // yavaşça gezen renkli ışıklar ve ince su parıltısı
+  vec2 g0 = vec2(aspect * (0.18 + 0.16 * sin(time * 0.17)), 0.76 + 0.16 * cos(time * 0.21));
+  vec2 g1 = vec2(aspect * (0.84 + 0.12 * cos(time * 0.13)), 0.3 + 0.2 * sin(time * 0.19));
+  vec2 g2 = vec2(aspect * (0.5 + 0.3 * sin(time * 0.11 + 2.0)), 0.08 + 0.12 * cos(time * 0.16));
+  vec2 bq = q + flow * 0.05;
+  vec3 w = vec3(exp(-dot(bq - g0, bq - g0) * 5.0), exp(-dot(bq - g1, bq - g1) * 4.4), exp(-dot(bq - g2, bq - g2) * 5.0));
+  vec3 lamp = glow[0] * w.x + glow[1] * w.y + glow[2] * w.z;
+  float sum = min(1.0, w.x + w.y + w.z);
+  c = mix(1.0 - (1.0 - c) * (1.0 - lamp * 0.36), mix(c, c * (lamp / max(sum, 0.001)) * 1.12, sum * 0.62), light);
+  float wave = sin(bq.x * 7.0 + sin(bq.y * 5.0 + time * 0.4) * 1.6 + time * 0.25) + sin(bq.y * 8.0 - bq.x * 4.0 + sin(bq.x * 6.0 - time * 0.3) * 1.4);
+  float thread = pow(1.0 - min(1.0, abs(wave) * 0.9), 9.0);
+  c += thread * mix(0.09, 0.12, light) * mix(mix(vec3(1.0), glow[0], 0.45), vec3(1.0), light) * (0.35 + 0.65 * sum);
   c = mix(c, tint, dim);
   gl_FragColor = vec4(c, 1.0);
 }`;
@@ -38,56 +51,56 @@ const TINT: Record<ColorId, [number, number, number]> = {
   silver: [0.925, 0.92, 0.905],
 };
 
-/** Sayfanın zemini: seçili rengin duvar kağıdı, hafifçe akan bir sıvı gibi. */
+/** Camın kıracağı canlı renkler: her telefon rengi için üç ışık. */
+const GLOW: Record<ColorId, [string, string, string]> = {
+  burgundy: ['#ff3d6a', '#ff8a4c', '#8a35ff'],
+  black: ['#5f74ff', '#b9c3e6', '#ff7a4d'],
+  glacier: ['#4d9bff', '#a27bff', '#5fe3ff'],
+  silver: ['#ffbe7a', '#9fc0ff', '#f3a6e6'],
+};
+const raw = (hex: string) => {
+  const n = parseInt(hex.slice(1), 16);
+  return new THREE.Vector3((n >> 16) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255);
+};
+
+/** Sayfanın zemini: seçili rengin duvar kağıdı, içinden renkli ışık geçen akan bir sıvı gibi. */
 export class Backdrop {
-  private renderer: THREE.WebGLRenderer;
   private scene = new THREE.Scene();
-  private camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+  private camera = new THREE.Camera();
   private mat: THREE.ShaderMaterial;
   private tex = new Map<ColorId, THREE.Texture>();
-  private raf = 0;
-  private last = 0;
   private prev = 0;
   private want: ColorId = getColor();
   private tint = new THREE.Vector3(...TINT[getColor()]);
   private ptr = new THREE.Vector2(0, -3);
   private off: () => void;
 
-  constructor(private canvas: HTMLCanvasElement, private reduced: () => boolean) {
-    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'low-power' });
-    this.renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
+  constructor(private reduced: () => boolean) {
     const blank = new THREE.DataTexture(new Uint8Array(TINT[this.want].map((v) => v * 255).concat(255)), 1, 1);
     blank.needsUpdate = true;
     this.mat = new THREE.ShaderMaterial({
-      vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
+      vertexShader: 'varying vec2 vUv; void main(){ vUv = position.xy * 0.5 + 0.5; gl_Position = vec4(position.xy, 0.0, 1.0); }',
       fragmentShader: FRAG,
       depthTest: false,
+      depthWrite: false,
       uniforms: {
         a: { value: blank }, b: { value: blank }, mixv: { value: 1 }, time: { value: 0 }, scroll: { value: 0 },
-        dim: { value: 0 }, res: { value: new THREE.Vector2(1, 1) }, ptr: { value: new THREE.Vector2(0, -3) }, tint: { value: this.tint },
+        dim: { value: 0.1 }, res: { value: new THREE.Vector2(1, 1) }, ptr: { value: new THREE.Vector2(0, -3) }, tint: { value: this.tint },
+        glow: { value: GLOW[this.want].map(raw) }, light: { value: colorById(this.want).light ? 1 : 0 },
       },
     });
-    this.scene.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.mat));
-    this.resize();
+    const mesh = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.mat);
+    mesh.frustumCulled = false;
+    this.scene.add(mesh);
     const unsub = subscribeColor(() => this.show(getColor()));
-    const resize = () => this.resize();
     const move = (e: PointerEvent) => {
       if (e.pointerType === 'mouse') this.ptr.set((e.clientX / window.innerWidth) * 2 - 1, (e.clientY / window.innerHeight) * 2 - 1);
     };
-    const vis = () => {
-      cancelAnimationFrame(this.raf);
-      if (!document.hidden) this.raf = requestAnimationFrame(this.tick);
-    };
-    window.addEventListener('resize', resize);
     window.addEventListener('pointermove', move, { passive: true });
-    document.addEventListener('visibilitychange', vis);
     this.off = () => {
       unsub();
-      window.removeEventListener('resize', resize);
       window.removeEventListener('pointermove', move);
-      document.removeEventListener('visibilitychange', vis);
     };
-    this.raf = requestAnimationFrame(this.tick);
   }
 
   addWallpaper(id: ColorId, img: HTMLImageElement) {
@@ -109,48 +122,34 @@ export class Backdrop {
     u.mixv.value = instant ? 1 : 0;
   }
 
-  private resize() {
-    const w = this.canvas.clientWidth || window.innerWidth;
-    const h = this.canvas.clientHeight || window.innerHeight;
-    this.renderer.setPixelRatio(1);
-    this.renderer.setSize(w, h, false);
-    this.mat.uniforms.res.value.set(w, h);
-  }
-
-  private tick = (t: number) => {
-    this.raf = requestAnimationFrame(this.tick);
-    if (t - this.last < 30) return;
-    const dt = Math.min(0.1, (t - this.last) / 1000);
-    this.last = t;
+  render(gl: THREE.WebGLRenderer, dt: number, w: number, h: number) {
     const u = this.mat.uniforms;
+    u.res.value.set(w, h);
     const max = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
     if (!this.reduced()) u.time.value += dt;
     this.prev += (window.scrollY / max - this.prev) * (1 - Math.exp(-6 * dt));
     u.scroll.value = this.prev;
     u.mixv.value = Math.min(1, u.mixv.value + dt / 1.1);
     u.ptr.value.lerp(this.ptr, 1 - Math.exp(-4 * dt));
-    const goal = TINT[this.want];
     const k = 1 - Math.exp(-4 * dt);
-    this.tint.x += (goal[0] - this.tint.x) * k;
-    this.tint.y += (goal[1] - this.tint.y) * k;
-    this.tint.z += (goal[2] - this.tint.z) * k;
-    // yazı yoğun bölümlerde zemin sakinleşir
+    this.tint.lerp(new THREE.Vector3(...TINT[this.want]), k);
+    GLOW[this.want].forEach((c, i) => (u.glow.value[i] as THREE.Vector3).lerp(raw(c), k));
+    u.light.value += ((colorById(this.want).light ? 1 : 0) - u.light.value) * k;
+    // cam dışında yazı olan bölümlerde zemin sakinleşir
     const mid = window.innerHeight / 2;
-    let dim = 0.3;
+    let dim = 0.15;
     document.querySelectorAll<HTMLElement>('[data-dim]').forEach((el) => {
       const r = el.getBoundingClientRect();
       if (r.top < mid && r.bottom > mid) dim = Number(el.dataset.dim);
     });
     u.dim.value += (dim - u.dim.value) * (1 - Math.exp(-3 * dt));
-    this.renderer.render(this.scene, this.camera);
-  };
+    gl.render(this.scene, this.camera);
+  }
 
   dispose() {
-    cancelAnimationFrame(this.raf);
     this.off();
     this.tex.forEach((t) => t.dispose());
     this.mat.dispose();
-    this.renderer.dispose();
   }
 }
 

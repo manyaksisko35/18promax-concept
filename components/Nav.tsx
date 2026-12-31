@@ -76,7 +76,7 @@ export default function Nav() {
 
   return (
     <header className="nav">
-      <Glass as="nav" className="nav-bar" bezel={22} strength={26} blur={4} aria-label="Ana menü">
+      <Glass as="nav" kind="bar" over className="nav-bar" aria-label="Ana menü">
         <a
           href="#giris"
           className="nav-mark"
@@ -106,7 +106,7 @@ export default function Nav() {
         </button>
       </Glass>
       {open && (
-        <Glass className="nav-sheet" id="nav-sheet" blur={14}>
+        <Glass over className="nav-sheet" id="nav-sheet">
           {NAV.map((n) => (
             <a key={n.id} href={`#${n.id}`} aria-current={active === n.id ? 'location' : undefined} onClick={(e) => go(e, n.id)}>
               {n.label}
@@ -115,7 +115,7 @@ export default function Nav() {
         </Glass>
       )}
       {touring && (
-        <Glass as="button" type="button" className="btn tour-stop" bezel={18} strength={22} onClick={stopTour}>
+        <Glass as="button" kind="button" over type="button" className="btn tour-stop" onClick={stopTour}>
           Turu durdur
         </Glass>
       )}

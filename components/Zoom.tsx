@@ -32,7 +32,7 @@ export default function Zoom() {
 
   const now = LENSES[lens];
   return (
-    <section id="zoom" className="sec" ref={sec} style={{ height: '420svh' }} data-dim="0.5">
+    <section id="zoom" className="sec" ref={sec} style={{ height: '420svh' }} data-dim="0">
       <div className="pin zoom">
         <ZoomScene ref={svg} />
         <header className="zoom-head">
@@ -40,7 +40,7 @@ export default function Zoom() {
           <p>{lens < 4 ? 'Kulenin penceresine doğru kaydır.' : 'Penceredeki de seni izliyormuş.'}</p>
         </header>
         <div className="zoom-foot">
-          <Glass className="zoom-card" bezel={30} strength={40} blur={6}>
+          <Glass kind="bar" over className="zoom-card">
             <div className="zoom-read">
               <span ref={read} className="zoom-x">0,5x</span>
               <dl>

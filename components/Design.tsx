@@ -7,14 +7,14 @@ import { colorById, useColor } from '@/lib/color';
 export default function Design() {
   const color = colorById(useColor());
   return (
-    <section id="tasarim" className="sec" style={{ height: '230svh' }} data-enter="0.35" data-dim="0.38">
+    <section id="tasarim" className="sec" style={{ height: '230svh' }} data-enter="0.35" data-dim="0.05">
       <div className="pin design">
         <header className="head-c">
           <h2>Tek blok alüminyum. Dört renk.</h2>
           <p className="lead">Rengi değiştir; telefonla birlikte bütün sayfa değişsin.</p>
         </header>
         <div className="design-foot">
-          <Glass className="dock" bezel={30} strength={36} blur={4}>
+          <Glass kind="bar" className="dock">
             <strong aria-live="polite">{color.name}</strong>
             <Swatches />
           </Glass>

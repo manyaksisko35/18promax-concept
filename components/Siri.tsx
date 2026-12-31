@@ -47,7 +47,7 @@ export default function Siri() {
   }, [play]);
 
   return (
-    <section id="siri" className="sec" ref={sec} style={{ height: '220svh' }} data-enter="0.3" data-dim="0.6">
+    <section id="siri" className="sec" ref={sec} style={{ height: '220svh' }} data-enter="0.3" data-dim="0.12">
       <div className="pin split siri">
         <div className="copy">
           <h2>Siri AI. Sor, istersen yapsın.</h2>
@@ -56,13 +56,11 @@ export default function Siri() {
             {TALKS.map((t, i) => (
               <Glass
                 as="button"
+                kind="bar"
                 key={t.kind}
                 type="button"
                 className={`talk ${i === on ? 'is-on' : ''}`}
                 aria-pressed={i === on}
-                bezel={24}
-                strength={32}
-                blur={6}
                 onClick={() => {
                   setOn(i);
                   play(i);

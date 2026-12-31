@@ -9,7 +9,7 @@ iPhone 18 Pro Max için kaydırdıkça ilerleyen, liquid glass arayüzlü 3D ür
 ## Neler var
 
 - **Tek telefon, bütün sayfa:** aynı 3D model bölümden bölüme taşınır, döner, dört renge ayrılır ve parçalarına açılır.
-- **Liquid glass:** cam paneller arkalarındaki sahneyi gerçekten kırar, ışıkları imleci izler.
+- **Liquid glass:** menü, düğme ve panellerin tamamı 3D sahnede çizilen gerçek mercekler. Arkalarındaki telefonu ve duvar kağıdını büker, kenarlarında ışık saçılır, seçim baloncukları sıvı gibi kayar. İmleci izleyen damla yaklaştığı cama karışır.
 - **Hareketli diyafram:** ƒ/1.48 ile ƒ/4.0 arasında lensin kanatları kapanır, vizördeki ışıklar da ona göre küçülür.
 - **0,5x ile 8x zoom:** Galata Kulesi'nin penceresine kadar kaydırılır.
 - **Canlı ekran:** telefonda ziyaretçinin kendi saati ve tarihi, Dynamic Island etkinlikleri, şarj halkası ve Siri konuşmaları çalışır.
@@ -36,7 +36,8 @@ Site `http://localhost:3000` adresinde açılır. Yayın derlemesi için `npm ru
 | `components/` | Sayfa bölümleri |
 | `lib/stage.ts`, `lib/choreo.ts` | 3D sahne ve telefonun bölümlere göre duruşları |
 | `lib/screen.ts` | Telefonun canlı ekranı |
-| `lib/liquid.ts` | Cam kırılması |
+| `lib/glass.ts` | Cam kırılması, damla ve yaylı hareket |
+| `lib/title.ts`, `lib/view.ts` | Camın kırabildiği başlık ve zoom manzarası |
 | `lib/backdrop.ts` | Akan duvar kağıdı |
 | `lib/data.ts` | Teknik veriler, fiyatlar ve karşılaştırmalar |
 | `public/` | Model, duvar kağıtları, AR dosyaları |
@@ -45,7 +46,8 @@ Next.js 16, React 19, TypeScript, three.js ve Lenis ile yazıldı.
 
 ## Tarayıcı notları
 
-- Cam kırılması masaüstü Chrome ve Edge'de çalışır. Safari, Firefox ve mobil tarayıcılar aynı panelleri buzlu cam olarak gösterir.
+- Cam kırılması WebGL ile çizilir, tarayıcıya özel bir CSS özelliğine dayanmaz.
+- İşletim sisteminde "saydamlığı azalt" ayarı açıksa paneller düz renge döner.
 - "Hareketi azalt" ayarı açıksa animasyonlar kapanır.
 - WebGL yoksa sayfa 3D telefon olmadan çalışır.
 

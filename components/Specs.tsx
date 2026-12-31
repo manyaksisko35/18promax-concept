@@ -4,12 +4,12 @@ import { APPLE, SPECS } from '@/lib/data';
 export default function Specs() {
   return (
     <>
-      <section id="teknik" className="flow" data-dim="0.72">
+      <section id="teknik" className="flow" data-dim="0.22">
         <div className="wrap">
           <h2>Teknik özellikler</h2>
           <div className="specs">
             {SPECS.map((g) => (
-              <Glass key={g.title} className="spec" blur={12}>
+              <Glass key={g.title} className="spec">
                 <h3>{g.title}</h3>
                 <dl>
                   {g.rows.map(([k, v]) => (

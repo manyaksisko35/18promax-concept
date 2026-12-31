@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import Lenis from 'lenis';
-import { Backdrop, WALLPAPER_ORDER, wallpaperUrl } from '@/lib/backdrop';
+import { WALLPAPER_ORDER, wallpaperUrl } from '@/lib/backdrop';
 import { connect, setScreen } from '@/lib/bridge';
 import { setLenis, stopTour } from '@/lib/scroll';
 import { Stage } from '@/lib/stage';
@@ -11,22 +11,15 @@ import type { ScreenState } from '@/lib/screen';
 const reduced = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 const MODES: Record<string, ScreenState['mode']> = { pil: 'charge', ada: 'island', siri: 'siri' };
 
-/** Sabit katmanlar: canlı duvar kağıdı ve 3D telefon. */
+/** Sabit katman: duvar kağıdı, 3D telefon ve camlar tek WebGL sahnesinde. */
 export default function World() {
-  const back = useRef<HTMLCanvasElement>(null);
   const front = useRef<HTMLCanvasElement>(null);
   const [state, setState] = useState<{ s: 'loading' | 'ready' | 'failed'; p: number }>({ s: 'loading', p: 0 });
 
   useEffect(() => {
-    if (!back.current || !front.current) return;
-    let backdrop: Backdrop | null = null;
+    if (!front.current) return;
     let stage: Stage | null = null;
     let alive = true;
-    try {
-      backdrop = new Backdrop(back.current, reduced);
-    } catch {
-      back.current.classList.add('is-still'); // WebGL yoksa duvar kağıdını CSS gösterir
-    }
     try {
       stage = new Stage(front.current, reduced, (s, p) => alive && setState({ s, p }));
       connect(stage);
@@ -44,7 +37,6 @@ export default function World() {
           continue;
         }
         if (!alive) return;
-        backdrop?.addWallpaper(id, img);
         stage?.addWallpaper(id, img);
       }
     })();
@@ -95,14 +87,14 @@ export default function World() {
       lenis.destroy();
       connect(null);
       stage?.dispose();
-      backdrop?.dispose();
     };
   }, []);
 
   return (
     <>
-      <canvas ref={back} className="world world-back" aria-hidden="true" />
+      <div className="world world-back" aria-hidden="true" />
       <canvas ref={front} className={`world world-front ${state.s === 'ready' ? 'is-ready' : ''}`} aria-hidden="true" />
+      <canvas className="scroll-edge" aria-hidden="true" />
       {state.s !== 'ready' && (
         <div className="loader" role="status">
           {state.s === 'failed' ? (

@@ -6,6 +6,10 @@ import { COLORS, colorById, getColor, subscribeColor, type ColorId, type PhoneCo
 import { KEYS, type Pose } from './choreo';
 import { PhoneScreen, type ScreenState } from './screen';
 import { clamp01, lerp, smooth } from './scroll';
+import { Backdrop } from './backdrop';
+import { GlassLayer } from './glass';
+import { Title } from './title';
+import { ZoomView } from './view';
 
 const FOV = 30;
 const CAM_Z = 6;
@@ -83,6 +87,14 @@ export class Stage {
   private last = 0;
   private raf = 0;
   private drawn = false;
+  private live = false;
+  private intro = 0;
+  private w = 1;
+  private h = 1;
+  private backdrop: Backdrop;
+  private zoom = new ZoomView();
+  private title: Title | null = null;
+  private glass: GlassLayer | null = null;
   private disposed = false;
   private cleanups: (() => void)[] = [];
   private tall = false;
@@ -95,7 +107,12 @@ export class Stage {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'high-performance' });
     this.renderer.toneMapping = THREE.NeutralToneMapping;
     this.renderer.toneMappingExposure = 1.08;
+    this.renderer.autoClear = false;
     this.camera.position.set(0, 0, CAM_Z);
+    this.backdrop = new Backdrop(reduced);
+    const h1 = document.querySelector<HTMLElement>('.hero-title');
+    if (h1) this.title = new Title(h1);
+    if (!window.matchMedia('(prefers-reduced-transparency: reduce)').matches) this.glass = new GlassLayer(this.renderer, reduced);
     const pmrem = new THREE.PMREMGenerator(this.renderer);
     const room = new RoomEnvironment();
     // kameranın iki yanında yumuşak kutular: öne bakan metal yüzeyler karanlıkta kalmasın
@@ -124,11 +141,40 @@ export class Stage {
     this.listen();
     this.resize();
     void this.load();
+    void this.start();
     this.raf = requestAnimationFrame(this.tick);
+  }
+
+  /** Yazı tipi hazır olunca başlığı dokuya alıp canlı katmanı açar; o ana kadar sayfa CSS ile görünür. */
+  private async start() {
+    await document.fonts.load('700 semi-expanded 60px "Mona Sans Variable"', 'iPhone 18').catch(() => undefined);
+    await document.fonts.ready;
+    if (this.disposed) return;
+    const root = document.documentElement;
+    root.classList.add('gl');
+    if (this.glass) root.classList.add('gl-glass');
+    this.title?.build(this.dpr);
+    this.live = true;
+    const lost = () => root.classList.remove('gl', 'gl-glass');
+    const back = () => {
+      root.classList.add('gl');
+      if (this.glass) root.classList.add('gl-glass');
+    };
+    this.canvas.addEventListener('webglcontextlost', lost);
+    this.canvas.addEventListener('webglcontextrestored', back);
+    this.cleanups.push(() => {
+      lost();
+      this.canvas.removeEventListener('webglcontextlost', lost);
+      this.canvas.removeEventListener('webglcontextrestored', back);
+    });
   }
 
   dispose() {
     this.disposed = true;
+    this.backdrop.dispose();
+    this.zoom.dispose();
+    this.title?.dispose();
+    this.glass?.dispose();
     cancelAnimationFrame(this.raf);
     this.cleanups.forEach((f) => f());
     this.scene.traverse((o) => {
@@ -148,6 +194,7 @@ export class Stage {
 
   addWallpaper(id: ColorId, img: HTMLImageElement) {
     this.screen.addWallpaper(id, img);
+    this.backdrop.addWallpaper(id, img);
   }
 
   /** Bir DOM öğesinin üzerinden telefonu parmakla / fareyle döndürür. */
@@ -229,6 +276,9 @@ export class Stage {
     this.dpr = Math.min(window.devicePixelRatio || 1, max);
     this.renderer.setPixelRatio(this.dpr);
     this.renderer.setSize(w, h, false);
+    this.w = w;
+    this.h = h;
+    if (this.live) this.title?.build(this.dpr);
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
     this.tall = w / h < 0.9;
@@ -520,10 +570,19 @@ export class Stage {
     const dt = this.last ? Math.min(0.05, (t - this.last) / 1000) : 0.016;
     if (this.last) this.adapt(t - this.last);
     this.last = t;
-    if (!this.drawn) return;
-    if (!this.place(dt)) return;
-    if (this.screen.update(t)) this.screenTex.needsUpdate = true;
-    this.renderer.render(this.scene, this.camera);
+    if (!this.live) return;
+    const gl = this.renderer;
+    const { w, h } = this;
+    const calm = this.reduced();
+    gl.setRenderTarget(null);
+    gl.clear();
+    const phone = this.drawn && this.place(dt);
+    if (phone && this.screen.update(t)) this.screenTex.needsUpdate = true;
+    this.backdrop.render(gl, dt, w, h);
+    this.title?.render(gl, dt, w, h, colorById(getColor()).light, calm);
+    if (phone) gl.render(this.scene, this.camera);
+    this.zoom.render(gl, w, h);
+    this.glass?.render(dt, w, h);
   };
 
   /** Kare süresi uzarsa çözünürlüğü kademeli düşürür. */
@@ -540,8 +599,6 @@ export class Stage {
     this.slow = 0;
   }
 
-  private hidden = false;
-
   private place(dt: number): boolean {
     const goal = this.target(window.scrollY);
     if (!goal || !this.units.length) return false;
@@ -551,15 +608,9 @@ export class Stage {
     else for (const p of Object.keys(goal) as (keyof Pose)[]) this.now[p] = lerp(this.now[p], goal[p], k);
     const p = this.now;
 
-    if (Math.abs(p.y) > 1.3) {
-      if (!this.hidden) {
-        this.hidden = true;
-        this.units.forEach((u) => (u.root.visible = false));
-        this.renderer.render(this.scene, this.camera);
-      }
-      return false;
-    }
-    this.hidden = false;
+    if (Math.abs(p.y) > 1.3) return false;
+    this.intro = calm ? 1 : Math.min(1, this.intro + dt / 1.5);
+    const rise = (1 - this.intro) ** 4;
 
     // imleç ve sürükleme
     const ptr = this.pointer;
@@ -606,14 +657,14 @@ export class Stage {
       const pop = on ? 0.09 * row : 0;
       const h = p.h * VIEW_H * (1 + pop) * (on ? 1 : 0.7 + 0.3 * row);
       const rx = p.rx + (calm ? 0 : ptr.sy * 0.07 * p.tilt);
-      const ry = p.ry + (calm ? 0 : ptr.sx * 0.12 * p.tilt) + s.yaw * (1 - row) + extra;
+      const ry = p.ry + (calm ? 0 : ptr.sx * 0.12 * p.tilt) + s.yaw * (1 - row) + extra - rise * 1.6;
       u.root.rotation.set(rx, ry, p.rz);
       u.root.scale.setScalar(h);
       const slot = (i - (this.units.length - 1) / 2) * gap * p.h * VIEW_H * row;
       const a = new THREE.Vector3(p.ax * h, p.ay * h, 0).applyEuler(u.root.rotation);
       u.root.position.set(
         p.x * viewW + slot - a.x,
-        (p.y + bob + pop * 0.12) * VIEW_H - a.y,
+        (p.y + bob + pop * 0.12 - rise * 1.1) * VIEW_H - a.y,
         -a.z + (on ? 0.22 * row : -0.25 * (1 - row) - Math.abs(i - front) * 0.11 * size * row)
       );
       if (!on) return;

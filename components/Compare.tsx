@@ -9,7 +9,7 @@ export default function Compare() {
   const [id, setId] = useState(UPGRADES[3].id);
   const u = UPGRADES.find((x) => x.id === id)!;
   return (
-    <section id="gecis" className="flow" data-dim="0.7">
+    <section id="gecis" className="flow" data-dim="0.22">
       <div className="wrap">
         <h2 className="ask">
           Şu an{' '}
@@ -24,14 +24,14 @@ export default function Compare() {
           kullanıyorum.
         </h2>
         <div className="gains" aria-live="polite">
-          <Glass className="gain" blur={8}><b key={`h${id}`}>{u.hours} saat</b><span>daha uzun video oynatma</span></Glass>
-          <Glass className="gain" blur={8}><b key={`g${id}`}>{u.gpu}</b><span>daha hızlı grafik</span></Glass>
-          <Glass className="gain" blur={8}><b key={`c${id}`}>%{u.cpu}</b><span>daha hızlı işlemci</span></Glass>
+          <Glass kind="bar" className="gain"><b key={`h${id}`}>{u.hours} saat</b><span>daha uzun video oynatma</span></Glass>
+          <Glass kind="bar" className="gain"><b key={`g${id}`}>{u.gpu}</b><span>daha hızlı grafik</span></Glass>
+          <Glass kind="bar" className="gain"><b key={`c${id}`}>%{u.cpu}</b><span>daha hızlı işlemci</span></Glass>
         </div>
         <p className="fine">Apple’ın verdiği “kadar” değerleri; pil karşılaştırması iPhone 18 Pro Max içindir.</p>
 
         <h3>Geçen yılın modeliyle yan yana</h3>
-        <Glass className="versus" bezel={30} strength={40} blur={12}>
+        <Glass className="versus">
           <table>
             <thead>
               <tr><th scope="col"><span className="sr">Özellik</span></th><th scope="col">18 Pro Max</th><th scope="col">17 Pro Max</th></tr>
