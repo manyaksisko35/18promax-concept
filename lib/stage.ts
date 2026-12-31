@@ -1,0 +1,638 @@
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import { COLORS, colorById, getColor, subscribeColor, type ColorId, type PhoneColor } from './color';
+import { KEYS, type Pose } from './choreo';
+import { PhoneScreen, type ScreenState } from './screen';
+import { clamp01, lerp, smooth } from './scroll';
+
+const FOV = 30;
+const CAM_Z = 6;
+const VIEW_H = 2 * CAM_Z * Math.tan(THREE.MathUtils.degToRad(FOV / 2));
+const TAU = Math.PI * 2;
+const ACCENT: Record<ColorId, string> = { burgundy: '#ffc4ce', black: '#cfcfd6', glacier: '#ffffff', silver: '#ffffff' };
+
+/** f değeri → kanat açısı (derece). Modeldeki kanat geometrisinden ölçüldü. */
+const APERTURE: [number, number][] = [
+  [1.48, -12],
+  [1.8, -4],
+  [2.8, 5.4],
+  [4, 9.7],
+];
+export function bladeAngle(f: number) {
+  for (let i = 1; i < APERTURE.length; i++) {
+    const [f0, a0] = APERTURE[i - 1];
+    const [f1, a1] = APERTURE[i];
+    if (f <= f1) return lerp(a0, a1, clamp01((f - f0) / (f1 - f0)));
+  }
+  return APERTURE[APERTURE.length - 1][1];
+}
+
+type Blade = { node: THREE.Object3D; origin: THREE.Vector3; pivot: THREE.Vector3 };
+type Unit = {
+  color: PhoneColor;
+  /** Konum + dönüş */
+  root: THREE.Group;
+  model: THREE.Object3D;
+  blades: Blade[];
+  layers: { node: THREE.Object3D; z: number; shift: number }[];
+};
+
+/** Ekranın UV'sini kendi sınırlarına oturtur: canvas dokusu ekranı tam kaplar. */
+let screenGeo: THREE.BufferGeometry | null = null;
+function screenGeometry(src: THREE.BufferGeometry) {
+  if (screenGeo?.userData.src === src.uuid) return screenGeo;
+  const g = src.clone();
+  g.computeBoundingBox();
+  const { min, max } = g.boundingBox!;
+  const pos = g.attributes.position;
+  const uv = new Float32Array(pos.count * 2);
+  for (let i = 0; i < pos.count; i++) {
+    uv[i * 2] = (pos.getX(i) - min.x) / (max.x - min.x);
+    uv[i * 2 + 1] = 1 - (pos.getY(i) - min.y) / (max.y - min.y);
+  }
+  g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+  g.userData.src = src.uuid;
+  screenGeo = g;
+  return g;
+}
+
+export type StageStatus = 'loading' | 'ready' | 'failed';
+
+export class Stage {
+  readonly screen = new PhoneScreen();
+  aperture = 1.48;
+  private renderer: THREE.WebGLRenderer;
+  private scene = new THREE.Scene();
+  private camera = new THREE.PerspectiveCamera(FOV, 1, 0.1, 40);
+  private env: THREE.Texture;
+  private units: Unit[] = [];
+  private internals = new THREE.Group();
+  private screenTex: THREE.CanvasTexture;
+  private active: ColorId = getColor();
+  private swap: { from: ColorId; to: ColorId; t: number } | null = null;
+  private keys: { y: number; pose: Pose }[] = [];
+  private now: Pose | null = null;
+  private pointer = { x: 0, y: 0, sx: 0, sy: 0 };
+  private spin = { yaw: 0, vel: 0, drag: false };
+  private apertureNow = 1.48;
+  private dpr = 1;
+  private slow = 0;
+  private frames = 0;
+  private last = 0;
+  private raf = 0;
+  private drawn = false;
+  private disposed = false;
+  private cleanups: (() => void)[] = [];
+  private tall = false;
+
+  constructor(
+    private canvas: HTMLCanvasElement,
+    private reduced: () => boolean,
+    private onStatus: (s: StageStatus, progress: number) => void
+  ) {
+    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'high-performance' });
+    this.renderer.toneMapping = THREE.NeutralToneMapping;
+    this.renderer.toneMappingExposure = 1.08;
+    this.camera.position.set(0, 0, CAM_Z);
+    const pmrem = new THREE.PMREMGenerator(this.renderer);
+    const room = new RoomEnvironment();
+    // kameranın iki yanında yumuşak kutular: öne bakan metal yüzeyler karanlıkta kalmasın
+    for (const side of [-1, 1]) {
+      const box = new THREE.Mesh(new THREE.PlaneGeometry(9, 15), new THREE.MeshBasicMaterial({ color: new THREE.Color(2.6, 2.6, 2.6), side: THREE.DoubleSide }));
+      box.position.set(side * 11, 3, 11);
+      box.lookAt(0, 0, 0);
+      room.add(box);
+    }
+    this.env = pmrem.fromScene(room, 0.03).texture;
+    room.dispose();
+    pmrem.dispose();
+    const key = new THREE.DirectionalLight('#ffffff', 0.55);
+    key.position.set(-5, 6, 1.5);
+    const rim = new THREE.DirectionalLight('#ffffff', 0.7);
+    rim.position.set(4, 1.5, -2);
+    this.scene.add(key, rim);
+
+    this.screenTex = new THREE.CanvasTexture(this.screen.canvas);
+    this.screenTex.colorSpace = THREE.SRGBColorSpace;
+    this.screenTex.flipY = false;
+    this.screenTex.anisotropy = 8;
+
+    this.applyScreenColor();
+    this.cleanups.push(subscribeColor(() => this.changeColor(getColor())));
+    this.listen();
+    this.resize();
+    void this.load();
+    this.raf = requestAnimationFrame(this.tick);
+  }
+
+  dispose() {
+    this.disposed = true;
+    cancelAnimationFrame(this.raf);
+    this.cleanups.forEach((f) => f());
+    this.scene.traverse((o) => {
+      const m = o as THREE.Mesh;
+      if (!m.isMesh) return;
+      m.geometry.dispose();
+      (Array.isArray(m.material) ? m.material : [m.material]).forEach((x) => x.dispose());
+    });
+    this.screenTex.dispose();
+    this.env.dispose();
+    this.renderer.dispose();
+  }
+
+  setScreen(patch: Partial<ScreenState>) {
+    this.screen.set(patch);
+  }
+
+  addWallpaper(id: ColorId, img: HTMLImageElement) {
+    this.screen.addWallpaper(id, img);
+  }
+
+  /** Bir DOM öğesinin üzerinden telefonu parmakla / fareyle döndürür. */
+  bindDrag(el: HTMLElement) {
+    let id = -1;
+    let x = 0;
+    let t = 0;
+    const down = (e: PointerEvent) => {
+      if (e.button !== 0 || (e.target as Element).closest('a,button,input,select,label')) return;
+      id = e.pointerId;
+      x = e.clientX;
+      t = e.timeStamp;
+      this.spin.drag = true;
+      this.spin.vel = 0;
+      if (e.pointerType === 'mouse') el.setPointerCapture(id);
+    };
+    const move = (e: PointerEvent) => {
+      if (e.pointerId !== id) return;
+      const d = (e.clientX - x) * 0.011;
+      const dt = Math.max(1, e.timeStamp - t) / 1000;
+      this.spin.yaw += d;
+      this.spin.vel = THREE.MathUtils.clamp(lerp(this.spin.vel, d / dt, 0.5), -14, 14);
+      x = e.clientX;
+      t = e.timeStamp;
+    };
+    const up = (e: PointerEvent) => {
+      if (e.pointerId !== id) return;
+      id = -1;
+      this.spin.drag = false;
+      if (e.timeStamp - t > 90) this.spin.vel = 0;
+    };
+    // sürüklerken yandaki yazılar seçilmesin; düğme ve bağlantılar etkilenmez
+    const hold = (e: MouseEvent) => {
+      if (!(e.target as Element).closest('button, a, input, select, .glass')) e.preventDefault();
+    };
+    el.addEventListener('mousedown', hold);
+    el.addEventListener('pointerdown', down);
+    el.addEventListener('pointermove', move);
+    el.addEventListener('pointerup', up);
+    el.addEventListener('pointercancel', up);
+    return () => {
+      el.removeEventListener('mousedown', hold);
+      el.removeEventListener('pointerdown', down);
+      el.removeEventListener('pointermove', move);
+      el.removeEventListener('pointerup', up);
+      el.removeEventListener('pointercancel', up);
+    };
+  }
+
+  private listen() {
+    const onResize = () => this.resize();
+    window.addEventListener('resize', onResize);
+    const ro = new ResizeObserver(() => this.measure());
+    ro.observe(document.body);
+    const move = (e: PointerEvent) => {
+      if (e.pointerType !== 'mouse') return;
+      this.pointer.x = (e.clientX / window.innerWidth) * 2 - 1;
+      this.pointer.y = (e.clientY / window.innerHeight) * 2 - 1;
+    };
+    window.addEventListener('pointermove', move, { passive: true });
+    const vis = () => {
+      cancelAnimationFrame(this.raf);
+      this.last = 0;
+      if (!document.hidden && !this.disposed) this.raf = requestAnimationFrame(this.tick);
+    };
+    document.addEventListener('visibilitychange', vis);
+    this.cleanups.push(() => {
+      window.removeEventListener('resize', onResize);
+      ro.disconnect();
+      window.removeEventListener('pointermove', move);
+      document.removeEventListener('visibilitychange', vis);
+    });
+  }
+
+  private resize() {
+    const w = this.canvas.clientWidth || window.innerWidth;
+    const h = this.canvas.clientHeight || window.innerHeight;
+    const max = window.innerWidth < 800 ? 2 : 1.75;
+    this.dpr = Math.min(window.devicePixelRatio || 1, max);
+    this.renderer.setPixelRatio(this.dpr);
+    this.renderer.setSize(w, h, false);
+    this.camera.aspect = w / h;
+    this.camera.updateProjectionMatrix();
+    this.tall = w / h < 0.9;
+    this.now = null;
+    this.measure();
+  }
+
+  private measure() {
+    const vh = window.innerHeight;
+    this.keys = KEYS.flatMap((k) => {
+      const el = document.getElementById(k.id);
+      if (!el) return [];
+      const top = el.getBoundingClientRect().top + window.scrollY;
+      const y = top + k.at * Math.max(0, el.offsetHeight - vh) + (k.off ?? 0) * vh;
+      let pose = this.tall ? k.tall : k.wide;
+      const copy = this.tall && k.below ? el.querySelector<HTMLElement>('.copy') : null;
+      if (copy) pose = { ...pose, y: 0.5 - (copy.offsetTop + copy.offsetHeight + 16) / vh };
+      if (k.fit && (this.tall || !k.fit.tallOnly)) {
+        const pin = el.querySelector('.pin')?.getBoundingClientRect().top ?? 0;
+        const edge = (s: string | undefined, side: 'top' | 'bottom', or: number) => {
+          const r = s ? el.querySelector(s)?.getBoundingClientRect() : null;
+          return r ? r[side] - pin : or;
+        };
+        const a = edge(k.fit.top, 'bottom', 76);
+        const b = edge(k.fit.bottom, 'top', vh);
+        pose = { ...pose, h: Math.min(pose.h, (b - a) / vh / k.fit.slack), y: 0.5 - (a + b) / 2 / vh };
+      }
+      return [{ y, pose }];
+    }).sort((a, b) => a.y - b.y);
+  }
+
+  private target(y: number): Pose | null {
+    const k = this.keys;
+    if (!k.length) return null;
+    if (y <= k[0].y) return { ...k[0].pose };
+    for (let i = 1; i < k.length; i++) {
+      if (y > k[i].y) continue;
+      const a = k[i - 1];
+      const b = k[i];
+      const t = smooth((y - a.y) / Math.max(1, b.y - a.y));
+      const out = { ...a.pose };
+      (Object.keys(out) as (keyof Pose)[]).forEach((p) => {
+        out[p] = lerp(a.pose[p], b.pose[p], t);
+      });
+      return out;
+    }
+    return { ...k[k.length - 1].pose };
+  }
+
+  private async load() {
+    try {
+      const draco = new DRACOLoader();
+      draco.setDecoderPath('/draco/');
+      const gltf = await new GLTFLoader()
+        .setDRACOLoader(draco)
+        .loadAsync('/model/iphone18promax.glb', (e) => this.onStatus('loading', e.total ? (e.loaded / e.total) * 0.9 : 0.4));
+      draco.dispose();
+      if (this.disposed) return;
+      const loader = new THREE.TextureLoader();
+      const tex = async (url: string) => {
+        const t = await loader.loadAsync(url);
+        t.flipY = false;
+        t.colorSpace = THREE.SRGBColorSpace;
+        t.anisotropy = 4;
+        return t;
+      };
+      const [dark, light, ...per] = await Promise.all([
+        tex('/textures/flash-dark.webp'),
+        tex('/textures/flash-light.webp'),
+        ...COLORS.flatMap((c) => [tex(`/textures/back-${c.id}.webp`), tex(`/textures/band-${c.id}.webp`)]),
+      ]);
+      if (this.disposed) return;
+      this.units = COLORS.map((c, i) => this.build(gltf.scene, c, per[i * 2], per[i * 2 + 1], c.light ? light : dark));
+      this.buildInternals();
+      this.units.forEach((u) => this.scene.add(u.root));
+      this.measure();
+      this.place(0);
+      this.screen.update(performance.now());
+      this.units.forEach((u) => (u.root.visible = true));
+      await this.renderer.compileAsync(this.scene, this.camera).catch(() => undefined);
+      if (this.disposed) return;
+      this.drawn = true;
+      this.onStatus('ready', 1);
+    } catch (e) {
+      console.warn('3D model yüklenemedi', e);
+      if (!this.disposed) this.onStatus('failed', 1);
+    }
+  }
+
+  private build(src: THREE.Object3D, c: PhoneColor, back: THREE.Texture, band: THREE.Texture, flash: THREE.Texture): Unit {
+    const model = src.clone(true);
+    const made = new Map<string, THREE.Material>();
+    const material = (m: THREE.Material) => {
+      const hit = made.get(m.name);
+      if (hit) return hit;
+      let out = m.clone() as THREE.MeshPhysicalMaterial;
+      const rgb = (v: [number, number, number]) => out.color.setRGB(...v);
+      switch (m.name) {
+        case 'aluminum': rgb(c.aluminum.c); out.metalness = c.aluminum.m; break;
+        case 'glassBack': out.map = back; out.metalness = c.glassMetal; out.roughness = 0.42; break;
+        case 'glassCoat': out.map = back; out.depthWrite = false; break;
+        case 'logo': rgb(c.logo.c); out.metalness = c.logo.m; out.roughness = c.logo.r; break;
+        case 'screw': rgb(c.screw); break;
+        case 'grill': out.map = null; rgb(c.port); break;
+        case 'port': rgb(c.port); break;
+        case 'brushed': rgb(c.brushed); break;
+        case 'portRim': rgb(c.portRim); break;
+        case 'ccGlass': rgb(c.ccGlass); break;
+        case 'ccRim': rgb(c.ccRim); break;
+        case 'ccBase': rgb(c.ccBase); break;
+        case 'flashRing': rgb(c.flashRing); break;
+        case 'flashRim': rgb(c.flashRim); break;
+        case 'flashLens': out.map = flash; break;
+        case 'band': out.map = band; out.metalness = c.bandMetal; break;
+        case 'screen':
+          out.dispose();
+          out = new THREE.MeshPhysicalMaterial({
+            name: 'screen', color: 0x000000, emissive: 0xffffff, emissiveMap: this.screenTex,
+            roughness: 0.4, clearcoat: 0.25, clearcoatRoughness: 0.08, envMapIntensity: 0.05,
+          });
+          break;
+      }
+      // scene.environment malzeme başına yoğunluğu yok sayar; harita bu yüzden doğrudan bağlanıyor
+      out.envMap = this.env;
+      if (m.name !== 'screen') out.envMapIntensity = c.id === 'silver' ? 0.72 : c.light ? 0.8 : 1.15;
+      if (['glassBack', 'glassCoat', 'logo'].includes(m.name)) out.side = THREE.DoubleSide;
+      if (['bezel', 'island', 'fcGlass'].includes(m.name)) {
+        out.clearcoat = 0.1;
+        out.envMapIntensity = 0.06;
+      }
+      made.set(m.name, out);
+      return out;
+    };
+    model.traverse((o) => {
+      const mesh = o as THREE.Mesh;
+      if (!mesh.isMesh) return;
+      mesh.material = Array.isArray(mesh.material) ? mesh.material.map(material) : material(mesh.material);
+      mesh.frustumCulled = false;
+      if ((mesh.material as THREE.Material).name === 'screen') mesh.geometry = screenGeometry(mesh.geometry);
+    });
+
+    const get = (n: string) => model.getObjectByName(n);
+    const lens = get('lensMain')?.position ?? new THREE.Vector3(0.1508, 0.2938, -0.04);
+    const blades: Blade[] = [];
+    for (let i = 0; i < 6; i++) {
+      const node = get(`blade${i}`);
+      if (!node) continue;
+      const a = ((-141.3 - 60 * i) * Math.PI) / 180;
+      const r = 0.551 / 16.34;
+      blades.push({
+        node,
+        origin: node.position.clone(),
+        pivot: new THREE.Vector3(Math.cos(a) * r + lens.x, Math.sin(a) * r + lens.y, 0),
+      });
+    }
+    const shifts: [string[], number][] = [
+      [['display', 'island'], 0.74],
+      [['back', 'logo'], -0.24],
+      [['lensMain', 'lensMid', 'lensTop', 'blade0', 'blade1', 'blade2', 'blade3', 'blade4', 'blade5'], -0.4],
+      [['flash', 'lidar', 'mic'], -0.34],
+    ];
+    const layers = shifts.flatMap(([names, shift]) =>
+      names.flatMap((n) => {
+        const node = get(n);
+        return node ? [{ node, z: node.position.z, shift }] : [];
+      })
+    );
+    const root = new THREE.Group();
+    root.add(model);
+    return { color: c, root, model, blades, layers };
+  }
+
+  /** Patlatılmış görünümdeki iç parçalar: buhar haznesi, pil ve A20 Pro kartı. */
+  private buildInternals() {
+    const g = this.internals;
+    const slab = (w: number, h: number, r: number, d: number, bevel = 0.0012) => {
+      const s = new THREE.Shape();
+      const x = -w / 2;
+      const y = -h / 2;
+      s.moveTo(x + r, y);
+      s.lineTo(x + w - r, y).absarc(x + w - r, y + r, r, -Math.PI / 2, 0, false);
+      s.lineTo(x + w, y + h - r).absarc(x + w - r, y + h - r, r, 0, Math.PI / 2, false);
+      s.lineTo(x + r, y + h).absarc(x + r, y + h - r, r, Math.PI / 2, Math.PI, false);
+      s.lineTo(x, y + r).absarc(x + r, y + r, r, Math.PI, Math.PI * 1.5, false);
+      return new THREE.ExtrudeGeometry(s, { depth: d, bevelEnabled: true, bevelSize: bevel, bevelThickness: bevel, bevelSegments: 2, curveSegments: 10 });
+    };
+    const label = (w: number, h: number, draw: (x: CanvasRenderingContext2D) => void) => {
+      const cv = document.createElement('canvas');
+      cv.width = w;
+      cv.height = h;
+      const x = cv.getContext('2d')!;
+      draw(x);
+      const t = new THREE.CanvasTexture(cv);
+      t.colorSpace = THREE.SRGBColorSpace;
+      t.anisotropy = 8;
+      return t;
+    };
+    const metal = (color: string, roughness: number, metalness = 1) => new THREE.MeshStandardMaterial({ color, roughness, metalness, envMap: this.env, envMapIntensity: 1.1 });
+    const put = (geo: THREE.BufferGeometry, mat: THREE.Material, x: number, y: number, z: number, parent: THREE.Object3D = g) => {
+      const m = new THREE.Mesh(geo, mat);
+      m.position.set(x, y, z);
+      parent.add(m);
+      return m;
+    };
+    const plate = (w: number, h: number, map: THREE.Texture, x: number, y: number, z: number, parent: THREE.Object3D) =>
+      put(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map, transparent: true, toneMapped: false }), x, y, z, parent);
+
+    // buhar haznesi
+    const vapor = new THREE.Group();
+    vapor.name = 'vapor';
+    const steel = metal('#c9b29b', 0.34);
+    put(slab(0.4, 0.3, 0.03, 0.004), steel, 0, 0.21, 0, vapor);
+    put(slab(0.2, 0.42, 0.024, 0.004), steel, -0.1, -0.1, 0, vapor);
+    const dot = new THREE.CylinderGeometry(0.0034, 0.0042, 0.0022, 14).rotateX(Math.PI / 2);
+    const spots: [number, number][] = [];
+    for (let i = -8; i <= 8; i++)
+      for (let j = -13; j <= 15; j++) {
+        const x = i * 0.0215;
+        const y = j * 0.0215;
+        if (y > 0.085 || (x < -0.022 && x > -0.182)) spots.push([x, y]);
+      }
+    const dots = new THREE.InstancedMesh(dot, metal('#a88e74', 0.42), spots.length);
+    const mx = new THREE.Matrix4();
+    spots.forEach(([x, y], i) => dots.setMatrixAt(i, mx.makeTranslation(x, y, 0.0068)));
+    dots.frustumCulled = false;
+    vapor.add(dots);
+
+    // kart ve pil
+    const core = new THREE.Group();
+    core.name = 'core';
+    put(slab(0.27, 0.62, 0.022, 0.018), metal('#34363c', 0.5, 0.6), -0.075, -0.13, 0, core);
+    plate(0.22, 0.44, label(440, 880, (x) => {
+      x.fillStyle = 'rgba(255,255,255,.92)';
+      x.font = '600 60px "Mona Sans Variable", system-ui';
+      x.fillText('Li‑ion', 24, 96);
+      x.font = '500 34px "Mona Sans Variable", system-ui';
+      x.fillStyle = 'rgba(255,255,255,.6)';
+      x.fillText('43 saate kadar video', 24, 150);
+      x.fillText('%100 geri dönüştürülmüş kobalt', 24, 820);
+    }), -0.075, -0.13, 0.0206, core);
+    put(slab(0.12, 0.62, 0.014, 0.004), metal('#1b2029', 0.5, 0.55), 0.145, -0.13, 0.004, core);
+    put(slab(0.4, 0.24, 0.02, 0.004), metal('#1b2029', 0.5, 0.55), 0, 0.325, 0.004, core);
+    put(slab(0.13, 0.13, 0.008, 0.009), metal('#0c0d10', 0.24, 0.85), 0.09, 0.325, 0.009, core);
+    plate(0.13, 0.13, label(512, 512, (x) => {
+      const gr = x.createLinearGradient(0, 0, 512, 512);
+      gr.addColorStop(0, '#ffd6a8');
+      gr.addColorStop(0.5, '#ff8fb0');
+      gr.addColorStop(1, '#8f9bff');
+      x.fillStyle = gr;
+      x.textAlign = 'center';
+      x.font = '700 150px "Mona Sans Variable", system-ui';
+      x.fillText('A20', 256, 268);
+      x.font = '600 84px "Mona Sans Variable", system-ui';
+      x.fillText('Pro', 256, 362);
+    }), 0.09, 0.325, 0.0198, core);
+    put(slab(0.075, 0.13, 0.006, 0.007), metal('#1c1e23', 0.4, 0.7), -0.03, 0.325, 0.009, core);
+    const cap = new THREE.BoxGeometry(0.009, 0.005, 0.005);
+    const caps = new THREE.InstancedMesh(cap, metal('#c8b68e', 0.35), 46);
+    for (let i = 0; i < 46; i++) {
+      const top = i < 24;
+      const x = top ? -0.17 + (i % 4) * 0.022 : 0.105 + (i % 4) * 0.025;
+      const y = top ? 0.245 + Math.floor(i / 4) * 0.029 : 0.12 - Math.floor((i - 24) / 4) * 0.095;
+      caps.setMatrixAt(i, mx.makeTranslation(x, y, 0.012));
+    }
+    caps.frustumCulled = false;
+    core.add(caps);
+    g.add(vapor, core);
+    g.visible = false;
+  }
+
+  private applyScreenColor() {
+    const c = colorById(this.active);
+    this.screen.setColor(c.id, c.light, ACCENT[c.id]);
+  }
+
+  private changeColor(id: ColorId) {
+    const p = this.now;
+    if (!p || p.lineup > 0.35 || p.h > 2 || p.explode > 0.2 || this.reduced()) {
+      this.swap = null;
+      this.active = id;
+      this.applyScreenColor();
+    } else {
+      this.swap = { from: this.active, to: id, t: 0 };
+    }
+  }
+
+  private tick = (t: number) => {
+    this.raf = requestAnimationFrame(this.tick);
+    const dt = this.last ? Math.min(0.05, (t - this.last) / 1000) : 0.016;
+    if (this.last) this.adapt(t - this.last);
+    this.last = t;
+    if (!this.drawn) return;
+    if (!this.place(dt)) return;
+    if (this.screen.update(t)) this.screenTex.needsUpdate = true;
+    this.renderer.render(this.scene, this.camera);
+  };
+
+  /** Kare süresi uzarsa çözünürlüğü kademeli düşürür. */
+  private adapt(ms: number) {
+    if (!this.drawn || ms > 400) return;
+    this.frames++;
+    if (ms > 26) this.slow++;
+    if (this.frames < 90) return;
+    if (this.slow > 54 && this.dpr > 0.8) {
+      this.dpr = Math.max(0.8, this.dpr * 0.8);
+      this.renderer.setPixelRatio(this.dpr);
+    }
+    this.frames = 0;
+    this.slow = 0;
+  }
+
+  private hidden = false;
+
+  private place(dt: number): boolean {
+    const goal = this.target(window.scrollY);
+    if (!goal || !this.units.length) return false;
+    const calm = this.reduced();
+    const k = calm || !this.now || !dt ? 1 : 1 - Math.exp(-9 * dt);
+    if (!this.now) this.now = goal;
+    else for (const p of Object.keys(goal) as (keyof Pose)[]) this.now[p] = lerp(this.now[p], goal[p], k);
+    const p = this.now;
+
+    if (Math.abs(p.y) > 1.3) {
+      if (!this.hidden) {
+        this.hidden = true;
+        this.units.forEach((u) => (u.root.visible = false));
+        this.renderer.render(this.scene, this.camera);
+      }
+      return false;
+    }
+    this.hidden = false;
+
+    // imleç ve sürükleme
+    const ptr = this.pointer;
+    ptr.sx = lerp(ptr.sx, ptr.x, 1 - Math.exp(-5 * dt));
+    ptr.sy = lerp(ptr.sy, ptr.y, 1 - Math.exp(-5 * dt));
+    const s = this.spin;
+    if (!s.drag) {
+      s.yaw += s.vel * dt;
+      s.vel *= Math.exp(-2.6 * dt);
+      if (Math.abs(s.vel) < 0.5) s.yaw = lerp(s.yaw, Math.round(s.yaw / TAU) * TAU, 1 - Math.exp(-3 * dt));
+    }
+
+    let extra = 0;
+    if (this.swap) {
+      this.swap.t += dt / 0.95;
+      extra = TAU * smooth(this.swap.t);
+      if (this.swap.t >= 0.5 && this.active !== this.swap.to) {
+        this.active = this.swap.to;
+        this.applyScreenColor();
+      }
+      if (this.swap.t >= 1) {
+        extra = 0;
+        this.swap = null;
+      }
+    }
+
+    this.apertureNow = lerp(this.apertureNow, this.aperture, calm ? 1 : 1 - Math.exp(-10 * dt));
+    const theta = (bladeAngle(this.apertureNow) * Math.PI) / 180;
+    const time = performance.now() / 1000;
+    const bob = calm ? 0 : Math.sin(time * 0.9) * 0.006 * p.tilt;
+    const viewW = VIEW_H * this.camera.aspect;
+    // dar ekranda telefonlar iskambil gibi üst üste biner, seçili olan öne çıkar
+    const size = p.h * VIEW_H;
+    const gap = Math.min(0.58, (viewW * 0.9 - 0.52 * size) / (3 * size));
+    const front = this.units.findIndex((u) => u.color.id === this.active);
+
+    // sıralama yalnızca telefonlar uzaktayken açılır; yakın çekime diğerleri karışmaz
+    const row = smooth((p.lineup - 0.3) / 0.7);
+    this.units.forEach((u, i) => {
+      const on = u.color.id === this.active;
+      const show = on || row > 0.01;
+      u.root.visible = show;
+      if (!show) return;
+      const pop = on ? 0.09 * row : 0;
+      const h = p.h * VIEW_H * (1 + pop) * (on ? 1 : 0.7 + 0.3 * row);
+      const rx = p.rx + (calm ? 0 : ptr.sy * 0.07 * p.tilt);
+      const ry = p.ry + (calm ? 0 : ptr.sx * 0.12 * p.tilt) + s.yaw * (1 - row) + extra;
+      u.root.rotation.set(rx, ry, p.rz);
+      u.root.scale.setScalar(h);
+      const slot = (i - (this.units.length - 1) / 2) * gap * p.h * VIEW_H * row;
+      const a = new THREE.Vector3(p.ax * h, p.ay * h, 0).applyEuler(u.root.rotation);
+      u.root.position.set(
+        p.x * viewW + slot - a.x,
+        (p.y + bob + pop * 0.12) * VIEW_H - a.y,
+        -a.z + (on ? 0.22 * row : -0.25 * (1 - row) - Math.abs(i - front) * 0.11 * size * row)
+      );
+      if (!on) return;
+      for (const l of u.layers) l.node.position.z = l.z + l.shift * p.explode;
+      for (const b of u.blades) {
+        const c = Math.cos(theta);
+        const sn = Math.sin(theta);
+        const dx = b.origin.x - b.pivot.x;
+        const dy = b.origin.y - b.pivot.y;
+        b.node.rotation.z = theta;
+        b.node.position.x = b.pivot.x + dx * c - dy * sn;
+        b.node.position.y = b.pivot.y + dx * sn + dy * c;
+      }
+      if (this.internals.parent !== u.model) u.model.add(this.internals);
+      this.internals.visible = p.explode > 0.03;
+      const [vapor, core] = this.internals.children;
+      vapor.position.z = 0.42 * p.explode;
+      core.position.z = 0.15 * p.explode;
+    });
+    return true;
+  }
+}
