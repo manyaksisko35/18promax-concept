@@ -83,7 +83,7 @@ h3 { font-size: clamp(1.3rem, 1.1rem + 0.8vw, 1.8rem); letter-spacing: -0.02em; 
   background: none;
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
-  box-shadow: 0 2px 6px -2px rgb(var(--shade) / 0.28), 0 26px 54px -22px rgb(var(--shade) / 0.6);
+  box-shadow: 0 18px 44px -20px rgb(var(--shade) / 0.45);
 }
 .glass.on-dark { --fg: #fff; --soft: #fffffff0; --line: #ffffff40; --edge: 255 255 255; --shade: 0 0 0; color: #fff; }
 .scroll-edge { position: fixed; z-index: 9; top: 0; left: 0; width: 100%; pointer-events: none; display: none; }

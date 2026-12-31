@@ -9,7 +9,7 @@ iPhone 18 Pro Max için kaydırdıkça ilerleyen, liquid glass arayüzlü 3D ür
 ## Neler var
 
 - **Tek telefon, bütün sayfa:** aynı 3D model bölümden bölüme taşınır, döner, dört renge ayrılır ve parçalarına açılır.
-- **Liquid glass:** menü, düğme ve panellerin tamamı 3D sahnede çizilen gerçek mercekler. Arkalarındaki telefonu ve duvar kağıdını büker, kenarlarında ışık saçılır, seçim baloncukları sıvı gibi kayar. İmleci izleyen damla yaklaştığı cama karışır.
+- **Liquid glass:** menü, düğme ve panellerin tamamı 3D sahnede çizilen gerçek mercekler. Arkalarındaki telefonu ve duvar kağıdını kenarlarında sıkıştırıp büker, seçim baloncukları sıvı gibi kayar. İmleci izleyen kapsül, yaklaştığı cama damla olup karışır.
 - **Hareketli diyafram:** ƒ/1.48 ile ƒ/4.0 arasında lensin kanatları kapanır, vizördeki ışıklar da ona göre küçülür.
 - **0,5x ile 8x zoom:** Galata Kulesi'nin penceresine kadar kaydırılır.
 - **Canlı ekran:** telefonda ziyaretçinin kendi saati ve tarihi, Dynamic Island etkinlikleri, şarj halkası ve Siri konuşmaları çalışır.
@@ -55,6 +55,7 @@ Next.js 16, React 19, TypeScript, three.js ve Lenis ile yazıldı.
 
 - 3D model: Apple'ın AR Quick Look dosyasından dönüştürüldü.
 - Duvar kağıtları: Apple, [iDownloadBlog](https://www.idownloadblog.com) üzerinden.
+- Cam kırılması: [liquid-glass-webgl](https://github.com/Zqysl/liquid-glass-webgl) (MIT, Qingyu Zhang) yönteminden uyarlandı.
 - Yazı tipi: [Mona Sans](https://github.com/github/mona-sans).
 
 iPhone, Dynamic Island, Siri ve Apple logosu Apple Inc.'in ticari markalarıdır. Model ve duvar kağıtlarının hakları Apple'a aittir.
