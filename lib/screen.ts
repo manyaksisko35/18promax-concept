@@ -1,3 +1,4 @@
+import { ClockFace, panelMask } from './clockface';
 import { clamp01, lerp, smooth } from './scroll';
 
 /** Telefonun ekranı: 942 × 2048'lik canlı bir canvas. Saat gerçek, etkinlikler gerçekten çalışıyor. */
@@ -27,7 +28,8 @@ type Ctx = CanvasRenderingContext2D;
 
 function rr(x: Ctx, l: number, t: number, w: number, h: number, r: number) {
   x.beginPath();
-  x.roundRect(l, t, w, h, Math.min(r, w / 2, h / 2));
+  // açılıp kapanırken ara boyutlar eksiye düşebilir; eksi yarıçap tarayıcıda hata fırlatır
+  x.roundRect(l, t, Math.max(0, w), Math.max(0, h), Math.max(0, Math.min(r, w / 2, h / 2)));
 }
 
 function wrap(x: Ctx, text: string, max: number) {
@@ -47,6 +49,8 @@ function wrap(x: Ctx, text: string, max: number) {
 export class PhoneScreen {
   readonly canvas = document.createElement('canvas');
   private x: Ctx;
+  private clock = new ClockFace();
+  private panel = panelMask();
   private walls = new Map<string, HTMLImageElement>();
   private wall = 'burgundy';
   private light = false;
@@ -121,7 +125,7 @@ export class PhoneScreen {
     this.island.h = px(this.island.h, on ? size[1] : ISLAND.h);
 
     const live = w.island > 0.01 || (w.siri > 0.01 && now - this.siriStart < 9000) || w.charge > 0.01;
-    const due = now - this.last > (moving ? 15 : 33);
+    const due = now - this.last > (moving ? 24 : 40);
     if (!(this.dirty || minute !== this.lastMinute || ((moving || live) && due))) {
       return false;
     }
@@ -202,29 +206,14 @@ export class PhoneScreen {
     x.globalAlpha = alpha * (1 - isl);
     x.textAlign = 'center';
     x.fillStyle = this.ink(0.92);
-    x.font = font(46, 600);
-    x.fillText(dayName.format(d), CX, 214);
+    x.font = font(48, 620);
+    x.fillText(dayName.format(d), CX, 228);
 
-    // iOS 27'nin uzun rakamları
-    x.globalAlpha = alpha * (1 - this.weights.charge);
+    // uzun cam rakamlar; ada açılınca panelin arkasına doğru iner
     x.save();
-    x.translate(CX, 640 + 210 * isl);
-    x.font = font(300, 560);
-    const text = hhmm(d);
-    const m = x.measureText(text).width || 760;
-    x.scale(742 / m, 1.72);
-    const g = x.createLinearGradient(0, -220, 0, 10);
-    if (this.light) {
-      g.addColorStop(0, 'rgba(255,255,255,.96)');
-      g.addColorStop(1, 'rgba(255,255,255,.72)');
-      x.shadowColor = 'rgba(40,58,110,.38)';
-      x.shadowBlur = 36;
-    } else {
-      g.addColorStop(0, 'rgba(255,255,255,.95)');
-      g.addColorStop(1, this.accent);
-    }
-    x.fillStyle = g;
-    x.fillText(text, 0, 0);
+    x.clip(this.panel, 'evenodd');
+    x.globalAlpha = alpha * (1 - this.weights.charge);
+    x.drawImage(this.clock.draw(hhmm(d), this.walls.get(this.wall), this.wall, this.light, this.accent), 0, 210 * isl);
     x.restore();
 
     if (controls > 0.01) {

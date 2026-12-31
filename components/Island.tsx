@@ -24,7 +24,7 @@ export default function Island() {
           <p className="lead">Yeniden tasarlanan Dynamic Island’a dokun, büyüsün.</p>
         </header>
         <Glass kind="bar" className="island-ctl">
-          <div className="segs has-icons" role="group" aria-label="Canlı etkinlik" style={{ '--i': i, '--n': 4 } as React.CSSProperties}>
+          <div className="segs has-icons" data-scrub="x" role="group" aria-label="Canlı etkinlik" style={{ '--i': i, '--n': 4 } as React.CSSProperties}>
             {ITEMS.map(({ id, label, Icon }) => (
               <button
                 key={id}

@@ -2,8 +2,7 @@ import * as THREE from 'three';
 
 /** Giriş başlığı: HTML'deki harflerin yerini ölçüp dokuya çizer, böylece telefon önünden geçer ve cam onu da kırar. */
 export class Title {
-  readonly scene = new THREE.Scene();
-  private cam = new THREE.Camera();
+  readonly mesh: THREE.Mesh;
   private mat: THREE.ShaderMaterial;
   private canvas = document.createElement('canvas');
   private box = { x: 0, y: 0, w: 0, h: 0 };
@@ -12,16 +11,15 @@ export class Title {
   constructor(private el: HTMLElement) {
     this.mat = new THREE.ShaderMaterial({
       transparent: true,
-      depthTest: false,
       depthWrite: false,
       side: THREE.DoubleSide,
       uniforms: { map: { value: null }, quad: { value: new THREE.Vector4() }, view: { value: new THREE.Vector2(1, 1) }, ink: { value: new THREE.Vector3(1, 1, 1) }, show: { value: 0 } },
-      vertexShader: 'uniform vec4 quad; uniform vec2 view; varying vec2 vUv; void main(){ vUv = position.xy * 0.5 + 0.5; vec2 p = quad.xy + vUv * quad.zw; gl_Position = vec4(p.x / view.x * 2.0 - 1.0, 1.0 - p.y / view.y * 2.0, 0.0, 1.0); }',
+      vertexShader: 'uniform vec4 quad; uniform vec2 view; varying vec2 vUv; void main(){ vUv = position.xy * 0.5 + 0.5; vec2 p = quad.xy + vUv * quad.zw; gl_Position = vec4(p.x / view.x * 2.0 - 1.0, 1.0 - p.y / view.y * 2.0, 1.0, 1.0); }',
       fragmentShader: 'precision highp float; uniform sampler2D map; uniform vec3 ink; uniform float show; varying vec2 vUv; void main(){ gl_FragColor = vec4(ink, texture2D(map, vUv).a * show); }',
     });
-    const mesh = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.mat);
-    mesh.frustumCulled = false;
-    this.scene.add(mesh);
+    this.mesh = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.mat);
+    this.mesh.frustumCulled = false;
+    this.mesh.renderOrder = -50;
   }
 
   build(dpr: number) {
@@ -59,8 +57,9 @@ export class Title {
     this.mat.uniforms.map.value = t;
   }
 
-  render(gl: THREE.WebGLRenderer, dt: number, w: number, h: number, light: boolean, calm: boolean) {
+  update(dt: number, w: number, h: number, light: boolean, calm: boolean) {
     const u = this.mat.uniforms;
+    this.mesh.visible = false;
     if (!u.map.value) return;
     this.age = calm ? 1 : Math.min(1, this.age + dt / 1.1);
     const r = this.el.getBoundingClientRect();
@@ -74,7 +73,7 @@ export class Title {
     ink.x += ((light ? 0.07 : 1) - ink.x) * k;
     ink.y += ((light ? 0.09 : 0.96) - ink.y) * k;
     ink.z += ((light ? 0.17 : 0.965) - ink.z) * k;
-    gl.render(this.scene, this.cam);
+    this.mesh.visible = true;
   }
 
   dispose() {

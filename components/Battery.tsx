@@ -42,7 +42,7 @@ export default function Battery() {
             <span className="big">43 saat</span> video. Tek şarjla.
           </h2>
           <Glass className="card">
-            <div className="segs" role="group" aria-label="Şarj senaryosu" style={{ '--i': on, '--n': 3 } as React.CSSProperties}>
+            <div className="segs" data-scrub="x" role="group" aria-label="Şarj senaryosu" style={{ '--i': on, '--n': 3 } as React.CSSProperties}>
               {OPTIONS.map((o, i) => (
                 <button key={o.id} type="button" aria-pressed={i === on} onClick={() => setOn(i)}>
                   {o.tab}

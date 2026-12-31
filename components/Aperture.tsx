@@ -83,7 +83,7 @@ export default function Aperture() {
               <span>24 mm</span>
             </figcaption>
           </figure>
-          <div className="segs" role="group" aria-label="Diyafram değeri" style={{ '--i': stop, '--n': 4 } as React.CSSProperties}>
+          <div className="segs" data-scrub="x" role="group" aria-label="Diyafram değeri" style={{ '--i': stop, '--n': 4 } as React.CSSProperties}>
             {STOPS.map((s, i) => (
               <button key={s.f} type="button" aria-pressed={i === stop} onClick={() => scrollToProgress(sec.current, i / 3)}>
                 {s.label}

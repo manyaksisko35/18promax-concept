@@ -5,6 +5,7 @@ import Lenis from 'lenis';
 import { WALLPAPER_ORDER, wallpaperUrl } from '@/lib/backdrop';
 import { connect, setScreen } from '@/lib/bridge';
 import { setLenis, stopTour } from '@/lib/scroll';
+import { startScrub } from '@/lib/scrub';
 import { Stage } from '@/lib/stage';
 import type { ScreenState } from '@/lib/screen';
 
@@ -42,13 +43,16 @@ export default function World() {
     })();
 
     let raf = 0;
-    const lenis = new Lenis({ lerp: reduced() ? 1 : 0.11, anchors: false });
+    const lenis = new Lenis({ lerp: reduced() ? 1 : 0.14, anchors: false });
     setLenis(lenis);
     const tick = (t: number) => {
-      lenis.raf(t);
       raf = requestAnimationFrame(tick);
+      lenis.raf(t); // önce sayfa kayar, sonra sahne aynı karede çizilir
+      stage?.frame(t);
     };
     raf = requestAnimationFrame(tick);
+
+    const endScrub = startScrub();
 
     const mode = () => {
       const mid = window.innerHeight * 0.55;
@@ -79,6 +83,7 @@ export default function World() {
     return () => {
       alive = false;
       cancelAnimationFrame(raf);
+      endScrub();
       window.removeEventListener('scroll', onScroll);
       window.removeEventListener('wheel', stop);
       window.removeEventListener('touchstart', stop);

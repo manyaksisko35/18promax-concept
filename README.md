@@ -9,10 +9,10 @@ iPhone 18 Pro Max için kaydırdıkça ilerleyen, liquid glass arayüzlü 3D ür
 ## Neler var
 
 - **Tek telefon, bütün sayfa:** aynı 3D model bölümden bölüme taşınır, döner, dört renge ayrılır ve parçalarına açılır.
-- **Liquid glass:** menü, düğme ve panellerin tamamı 3D sahnede çizilen gerçek mercekler. Arkalarındaki telefonu ve duvar kağıdını kenarlarında sıkıştırıp büker, seçim baloncukları sıvı gibi kayar. İmleci izleyen kapsül, yaklaştığı cama damla olup karışır.
+- **Liquid glass:** menü, düğme ve panellerin tamamı 3D sahnede çizilen gerçek mercekler. Arkalarındaki telefonu ve duvar kağıdını kenarlarında sıkıştırıp büker, seçim baloncukları sıvı gibi kayar. Menüye ve sekmelere iOS'taki gibi basılı tutup baloncuğu sağa sola sürükleyebilirsin.
 - **Hareketli diyafram:** ƒ/1.48 ile ƒ/4.0 arasında lensin kanatları kapanır, vizördeki ışıklar da ona göre küçülür.
 - **0,5x ile 8x zoom:** Galata Kulesi'nin penceresine kadar kaydırılır.
-- **Canlı ekran:** telefonda ziyaretçinin kendi saati ve tarihi, Dynamic Island etkinlikleri, şarj halkası ve Siri konuşmaları çalışır.
+- **Canlı ekran:** uzun cam rakamlar duvar kağıdının arkasına giriyor (derinlik efekti); ziyaretçinin kendi saati ve tarihi, Dynamic Island etkinlikleri, şarj halkası ve Siri konuşmaları çalışır.
 - **Renk seçince her şey değişir:** telefon, duvar kağıdı ve sayfanın bütün renkleri.
 - **Kendininkini kur:** renk ve kapasiteye göre güncel fiyat, telefonda artırılmış gerçeklik görünümü.
 - **Tur:** sayfayı kendi kendine gezdirir, dokununca durur.
@@ -36,7 +36,8 @@ Site `http://localhost:3000` adresinde açılır. Yayın derlemesi için `npm ru
 | `components/` | Sayfa bölümleri |
 | `lib/stage.ts`, `lib/choreo.ts` | 3D sahne ve telefonun bölümlere göre duruşları |
 | `lib/screen.ts` | Telefonun canlı ekranı |
-| `lib/glass.ts` | Cam kırılması, damla ve yaylı hareket |
+| `lib/glass.ts` | Cam kırılması ve yaylı hareket |
+| `lib/scrub.ts` | Basılı tutup kaydırarak seçme |
 | `lib/title.ts`, `lib/view.ts` | Camın kırabildiği başlık ve zoom manzarası |
 | `lib/backdrop.ts` | Akan duvar kağıdı |
 | `lib/data.ts` | Teknik veriler, fiyatlar ve karşılaştırmalar |

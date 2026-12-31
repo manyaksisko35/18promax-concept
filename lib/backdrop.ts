@@ -10,7 +10,21 @@ uniform vec2 res, ptr;
 uniform vec3 tint;
 varying vec2 vUv;
 
-vec3 wall(sampler2D t, vec2 p) { return texture2D(t, p).rgb; }
+// kübik örnekleme: duvar kağıdı geniş ekrana büyürken kare kare görünmez
+vec3 wall(sampler2D t, vec2 p) {
+  const vec2 size = vec2(942.0, 2048.0);
+  vec2 x = p * size - 0.5;
+  vec2 f = fract(x);
+  x -= f;
+  vec2 w0 = (1.0 - f) * (1.0 - f) * (1.0 - f) / 6.0;
+  vec2 w1 = (4.0 - 6.0 * f * f + 3.0 * f * f * f) / 6.0;
+  vec2 w3 = f * f * f / 6.0;
+  vec2 w2 = 1.0 - w0 - w1 - w3;
+  vec2 g0 = w0 + w1, g1 = w2 + w3;
+  vec2 a0 = (x - 0.5 + w1 / g0) / size, a1 = (x + 1.5 + w3 / g1) / size;
+  return (texture2D(t, a0).rgb * g0.x + texture2D(t, vec2(a1.x, a0.y)).rgb * g1.x) * g0.y
+       + (texture2D(t, vec2(a0.x, a1.y)).rgb * g0.x + texture2D(t, a1).rgb * g1.x) * g1.y;
+}
 
 void main() {
   vec2 p = vUv;
@@ -27,7 +41,8 @@ void main() {
   float d = distance(q, vec2((ptr.x * 0.5 + 0.5) * aspect, 0.5 - ptr.y * 0.5));
   uv += normalize(q - vec2((ptr.x * 0.5 + 0.5) * aspect, 0.5 - ptr.y * 0.5) + 1e-4) * exp(-d * d * 14.0) * vec2(0.012, 0.007);
   uv = clamp(uv, 0.002, 0.998);
-  vec3 c = mix(wall(a, uv), wall(b, uv), smoothstep(0.0, 1.0, clamp(mixv * 1.6 - (1.0 - p.x) * 0.6, 0.0, 1.0)));
+  vec3 c = wall(b, uv);
+  if (mixv < 0.999) c = mix(wall(a, uv), c, smoothstep(0.0, 1.0, clamp(mixv * 1.6 - (1.0 - p.x) * 0.6, 0.0, 1.0)));
   // yavaşça gezen renkli ışıklar ve ince su parıltısı
   vec2 g0 = vec2(aspect * (0.18 + 0.16 * sin(time * 0.17)), 0.76 + 0.16 * cos(time * 0.21));
   vec2 g1 = vec2(aspect * (0.84 + 0.12 * cos(time * 0.13)), 0.3 + 0.2 * sin(time * 0.19));
@@ -41,6 +56,8 @@ void main() {
   float thread = pow(1.0 - min(1.0, abs(wave) * 0.9), 9.0);
   c += thread * mix(0.09, 0.12, light) * mix(mix(vec3(1.0), glow[0], 0.45), vec3(1.0), light) * (0.35 + 0.65 * sum);
   c = mix(c, tint, dim);
+  // renk geçişlerinde bant oluşmasın
+  c += (fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - 0.5) / 255.0;
   gl_FragColor = vec4(c, 1.0);
 }`;
 
@@ -65,23 +82,23 @@ const raw = (hex: string) => {
 
 /** Sayfanın zemini: seçili rengin duvar kağıdı, içinden renkli ışık geçen akan bir sıvı gibi. */
 export class Backdrop {
-  private scene = new THREE.Scene();
-  private camera = new THREE.Camera();
+  /** En uzak derinlikte durur: telefonun kapattığı pikseller hiç hesaplanmaz. */
+  readonly mesh: THREE.Mesh;
   private mat: THREE.ShaderMaterial;
   private tex = new Map<ColorId, THREE.Texture>();
   private prev = 0;
   private want: ColorId = getColor();
   private tint = new THREE.Vector3(...TINT[getColor()]);
   private ptr = new THREE.Vector2(0, -3);
+  private zones = [...document.querySelectorAll<HTMLElement>('[data-dim]')];
   private off: () => void;
 
   constructor(private reduced: () => boolean) {
     const blank = new THREE.DataTexture(new Uint8Array(TINT[this.want].map((v) => v * 255).concat(255)), 1, 1);
     blank.needsUpdate = true;
     this.mat = new THREE.ShaderMaterial({
-      vertexShader: 'varying vec2 vUv; void main(){ vUv = position.xy * 0.5 + 0.5; gl_Position = vec4(position.xy, 0.0, 1.0); }',
+      vertexShader: 'varying vec2 vUv; void main(){ vUv = position.xy * 0.5 + 0.5; gl_Position = vec4(position.xy, 1.0, 1.0); }',
       fragmentShader: FRAG,
-      depthTest: false,
       depthWrite: false,
       uniforms: {
         a: { value: blank }, b: { value: blank }, mixv: { value: 1 }, time: { value: 0 }, scroll: { value: 0 },
@@ -89,9 +106,9 @@ export class Backdrop {
         glow: { value: GLOW[this.want].map(raw) }, light: { value: colorById(this.want).light ? 1 : 0 },
       },
     });
-    const mesh = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.mat);
-    mesh.frustumCulled = false;
-    this.scene.add(mesh);
+    this.mesh = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.mat);
+    this.mesh.frustumCulled = false;
+    this.mesh.renderOrder = 50;
     const unsub = subscribeColor(() => this.show(getColor()));
     const move = (e: PointerEvent) => {
       if (e.pointerType === 'mouse') this.ptr.set((e.clientX / window.innerWidth) * 2 - 1, (e.clientY / window.innerHeight) * 2 - 1);
@@ -122,7 +139,7 @@ export class Backdrop {
     u.mixv.value = instant ? 1 : 0;
   }
 
-  render(gl: THREE.WebGLRenderer, dt: number, w: number, h: number) {
+  update(dt: number, w: number, h: number) {
     const u = this.mat.uniforms;
     u.res.value.set(w, h);
     const max = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
@@ -138,12 +155,11 @@ export class Backdrop {
     // cam dışında yazı olan bölümlerde zemin sakinleşir
     const mid = window.innerHeight / 2;
     let dim = 0.15;
-    document.querySelectorAll<HTMLElement>('[data-dim]').forEach((el) => {
+    this.zones.forEach((el) => {
       const r = el.getBoundingClientRect();
       if (r.top < mid && r.bottom > mid) dim = Number(el.dataset.dim);
     });
     u.dim.value += (dim - u.dim.value) * (1 - Math.exp(-3 * dt));
-    gl.render(this.scene, this.camera);
   }
 
   dispose() {

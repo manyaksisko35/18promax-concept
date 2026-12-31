@@ -1,12 +1,13 @@
 import * as THREE from 'three';
 import { colorById, getColor } from './color';
 import { glasses, type GlassEntry, type GlassKind } from './registry';
+import { scrub } from './scrub';
 
 /**
- * Liquid glass. Sahne (duvar kağıdı, başlık, telefon) çizildikten sonra kareyi dokuya alır,
- * kademeli bulanıklaştırır ve her camı bu dokunun üstünde mercek gibi kırar.
+ * Liquid glass. Sahne (duvar kağıdı, başlık, telefon) bir dokuya çizilir, küçük boylarda
+ * bulanıklaştırılır ve her cam bu dokunun üstünde mercek gibi kırılır.
  *
- * Kenar kırılması (across, bend) şu projeden uyarlandı: github.com/Zqysl/liquid-glass-webgl
+ * Kenar kırılması (bend) şu projeden uyarlandı: github.com/Zqysl/liquid-glass-webgl
  * MIT License, Copyright (c) 2025 Qingyu (Zack) Zhang. Tam metin: LICENSES/liquid-glass-webgl.txt
  */
 const VERT = /* glsl */ `
@@ -16,23 +17,22 @@ void main(){ vP = quad.xy + (position.xy * 0.5 + 0.5) * quad.zw; gl_Position = v
 const FRAG = /* glsl */ `
 precision highp float;
 uniform sampler2D frame, silk, soft, mist;
-uniform vec2 view, ptr, lamp;
-uniform vec4 box, drop, lens;
+uniform vec2 view;
+uniform vec4 box, lens;
 uniform vec3 tint, lensP;
-uniform float rad, bezel, curve, frost, body, lit, light, touch;
+uniform float rad, bezel, curve, frost, body, lit, light, press;
 varying vec2 vP;
 const vec3 LUM = vec3(0.299, 0.587, 0.114);
+const vec2 LAMP = vec2(-0.66, -0.75);
 
-float sd(vec2 p, vec2 b, float r) { vec2 q = abs(p) - b + r; return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r; }
-float melt(float a, float b, float k) { float h = max(k - abs(a - b), 0.0) / k; return min(a, b) - h * h * k * 0.25; }
-float field(vec2 p) {
-  float d = sd(p - box.xy, box.zw, rad);
-  if (drop.z > 0.5) d = melt(d, length(p - drop.xy) - drop.z, drop.w);
-  return d;
+/** Yuvarlatılmış dikdörtgen: xy dışa bakan yön, z kenara işaretli uzaklık. */
+vec3 shape(vec2 p, vec2 b, float r) {
+  vec2 q = abs(p) - b + r;
+  vec2 m = max(q, 0.0);
+  float len = length(m);
+  vec2 n = len > 1e-4 ? m / len : (q.x > q.y ? vec2(1.0, 0.0) : vec2(0.0, 1.0));
+  return vec3(n * vec2(p.x < 0.0 ? -1.0 : 1.0, p.y < 0.0 ? -1.0 : 1.0), len + min(max(q.x, q.y), 0.0) - r);
 }
-float bead(vec2 p) { return sd(p - lens.xy, lens.zw, lensP.x); }
-float shape(vec2 p, bool inner) { return inner ? bead(p) : field(p); }
-
 vec3 tap(vec2 p, float lod) {
   vec2 uv = clamp(vec2(p.x / view.x, 1.0 - p.y / view.y), 0.001, 0.999);
   if (lod < 0.02) return texture2D(frame, uv).rgb;
@@ -40,74 +40,51 @@ vec3 tap(vec2 p, float lod) {
   if (lod < 2.0) return mix(texture2D(silk, uv).rgb, texture2D(soft, uv).rgb, lod - 1.0);
   return mix(texture2D(soft, uv).rgb, texture2D(mist, uv).rgb, min(1.0, lod - 2.0));
 }
-vec2 normalAt(vec2 p, bool inner) {
-  vec2 e = vec2(1.0, 0.0);
-  vec2 g = vec2(shape(p + e, inner) - shape(p - e, inner), shape(p + e.yx, inner) - shape(p - e.yx, inner));
-  return length(g) > 1e-4 ? normalize(g) : vec2(0.0, 1.0);
-}
-/** Noktadan içeri doğru gidince camın karşı kenarına kalan mesafe. */
-float across(vec2 p, vec2 n, bool inner) {
-  float t = 1.0, lo = 0.0, hi = 0.0;
-  bool hit = false;
-  for (int i = 0; i < 16; i++) {
-    float d = shape(p - n * t, inner);
-    if (!hit) {
-      if (d > 0.0) { hi = t; hit = true; }
-      else { lo = t; t += max(1.0, -d); }
-    }
-  }
-  if (!hit) hi = max(lo + 1.0, length(box.zw) * 2.0);
-  for (int j = 0; j < 6; j++) {
-    float mid = 0.5 * (lo + hi);
-    if (shape(p - n * mid, inner) < 0.0) lo = mid; else hi = mid;
-  }
-  return hi;
-}
-/** Kenar şeridinde görüntü karşı kenara kadar sıkışır; ortası olduğu gibi kalır. */
-vec2 bend(vec2 p, vec2 n, float h, float band, bool inner) {
-  float u = clamp((band - h) / band, 0.0, 1.0);
+/** Kenar şeridinde görüntü camın karşı kenarına kadar sıkışır; ortası olduğu gibi kalır. */
+vec2 bend(vec2 p, vec2 b, vec3 s, float band, float k) {
+  float u = clamp((band + s.z) / band, 0.0, 1.0);
   if (u <= 0.0) return vec2(0.0);
-  float t = 1.0 - pow(1.0 - u, inner ? 0.5 : curve);
-  // ince uzun camların ucunda bütün boy birkaç piksele sığmasın
-  vec2 half2 = inner ? lens.zw : box.zw;
-  return -n * min(across(p, n, inner), min(half2.x, half2.y) * 6.0) * t * t;
+  float t = 1.0 - pow(1.0 - u, k);
+  vec2 a = max(abs(s.xy), 1e-3);
+  vec2 far = (b + p * sign(s.xy)) / a;
+  return -s.xy * min(min(far.x, far.y), min(b.x, b.y) * 6.0) * t * t;
 }
 
 void main() {
-  float d = field(vP);
-  float aa = max(fwidth(d), 0.001);
-  float alpha = smoothstep(aa * 0.5, -aa * 0.5, d);
-  if (alpha <= 0.0) discard;
-  float h = max(-d, 0.0);
-  vec2 n = normalAt(vP, false);
-  float t = 1.0 - clamp(h / bezel, 0.0, 1.0);
-  vec2 off = bend(vP, n, h, bezel, false);
+  vec2 p = vP - box.xy;
+  vec3 s = shape(p, box.zw, rad);
+  float aa = max(fwidth(vP.x), 1e-3);
+  float inside = smoothstep(aa * 0.6, -aa * 0.6, s.z);
 
-  float under = dot(tap(vP, 3.0), LUM);
-  float near = dot(tap(vP, 2.0), LUM);
-  float clash = light > 0.5 ? smoothstep(0.62, 0.2, min(under, near)) : smoothstep(0.4, 0.8, max(under, near));
-  float lod = frost + clash * 0.9 * step(0.3, frost) * (1.0 - smoothstep(0.2, 0.8, t));
-
-  // seçili parça: camın içinde ikinci, daha berrak bir mercek
-  float bin = 0.0, bd = 1e3;
-  vec2 bn = vec2(0.0);
+  // seçimin altındaki ikinci mercek; basılı tutulunca camın dışına da taşar
+  vec3 z = vec3(0.0, 0.0, 1e3);
+  float bin = 0.0;
+  vec2 lp = vP - lens.xy;
   if (lensP.y > 0.01) {
-    bd = bead(vP);
-    bin = smoothstep(0.6, -0.6, bd) * lensP.y;
-    if (bin > 0.0) {
-      bn = normalAt(vP, true);
-      off += bend(vP, bn, max(-bd, 0.0), max(6.0, lensP.x * 0.85), true) * bin;
-    }
-    lod *= 1.0 - 0.5 * bin * lensP.z;
+    z = shape(lp, lens.zw, lensP.x);
+    bin = smoothstep(aa * 0.6, -aa * 0.6, z.z) * lensP.y;
   }
+  float alpha = max(inside, bin * lensP.z);
+  if (alpha <= 0.0) discard;
 
-  // çok sıkışan yerde titreme olmasın
-  vec2 fw = fwidth(off);
-  lod = clamp(max(lod, log2(1.0 + max(fw.x, fw.y)) * 0.34), 0.0, 3.0);
-  vec3 c;
-  c.r = tap(vP + off * 0.988, lod).r;
-  c.g = tap(vP + off, lod).g;
-  c.b = tap(vP + off * 1.012, lod).b;
+  float h = max(-s.z, 0.0);
+  float t = (1.0 - clamp(h / bezel, 0.0, 1.0)) * inside;
+  float lift = lensP.z * bin;
+  vec2 off = bend(p, box.zw, s, bezel, curve) * inside * (1.0 - lift);
+  if (bin > 0.0) off += bend(lp, lens.zw, z, max(6.0, lensP.x * 0.9), mix(0.42, 0.6, lensP.z)) * bin - lp * 0.1 * lift;
+
+  float under = dot(tap(vP, 2.6), LUM);
+  float clash = light > 0.5 ? smoothstep(0.62, 0.2, under) : smoothstep(0.4, 0.8, under);
+  float lod = frost + clash * 0.7 * (1.0 - smoothstep(0.2, 0.8, t));
+  lod *= 1.0 - 0.55 * lift;
+  vec2 fw = fwidth(off) / aa;
+  lod = clamp(max(lod, log2(1.0 + max(fw.x, fw.y)) * 0.5), 0.0, 3.0);
+
+  vec3 c = tap(vP + off, lod);
+  if (t + lift > 0.05) {
+    c.r = tap(vP + off * 0.985, lod).r;
+    c.b = tap(vP + off * 1.015, lod).b;
+  }
 
   // renk katmak yok: yalnızca yazının okunmasını bozacak kadar parlak ya da koyu yerler yumuşar
   c = mix(c, tint, body);
@@ -116,22 +93,17 @@ void main() {
   float cap = mix(0.44, 0.74, light);
   float goal = light > 0.5 ? max(l, cap - (cap - l) * 0.2) : min(l, cap + (l - cap) * 0.3);
   float need = clamp((l - goal) / (l - lt + (l > lt ? 1e-3 : -1e-3)), 0.0, 1.0);
-  c = mix(c, tint, need * step(0.3, frost) * (1.0 - 0.75 * smoothstep(0.2, 0.8, t)));
-  c += lit * mix(0.07, 0.1, light);
+  c = mix(c, tint, need * (1.0 - 0.75 * smoothstep(0.2, 0.8, t)));
+  c += lit * mix(0.07, 0.1, light) + press * 0.05;
 
   if (lensP.y > 0.01) {
-    float shade = smoothstep(12.0, 0.0, bd) * (1.0 - bin) * lensP.y;
-    c *= 1.0 - shade * 0.12;
-    c = mix(c, mix(c * 1.08 + 0.075, mix(c, vec3(1.0), 0.42), light), bin * (1.0 - 0.6 * lensP.z));
-    float bl = smoothstep(-0.2, 0.6, -bd) * (1.0 - smoothstep(0.8, 1.8, -bd));
-    c += bl * lensP.y * (0.05 + 0.32 * pow(abs(dot(bn, lamp)), 3.0));
+    c *= 1.0 - smoothstep(12.0, 0.0, z.z) * (1.0 - bin) * lensP.y * mix(0.12, 0.2, lensP.z);
+    c = mix(c, mix(c * 1.08 + 0.075, mix(c, vec3(1.0), 0.42), light), bin * (1.0 - 0.5 * lensP.z));
+    float bl = smoothstep(-0.2, 0.6, -z.z) * (1.0 - smoothstep(0.8, 1.9, -z.z));
+    c += bl * lensP.y * (0.05 + (0.32 + 0.4 * lensP.z) * pow(abs(dot(z.xy, LAMP)), 3.0));
   }
-
-  // çerçeve çizgisi yok; yalnızca ışığın değdiği iki köşede kıl kadar parıltı
-  float line = smoothstep(-0.2, 0.6, h) * (1.0 - smoothstep(0.7, 1.7, h));
-  c += line * (0.015 + 0.42 * pow(abs(dot(n, lamp)), 5.0));
-  vec2 g = (vP - ptr) / 120.0;
-  c += touch * exp(-dot(g, g)) * 0.07;
+  float line = smoothstep(-0.2, 0.6, h) * (1.0 - smoothstep(0.7, 1.7, h)) * inside * (1.0 - lift);
+  c += line * (0.015 + 0.42 * pow(abs(dot(s.xy, LAMP)), 5.0));
   gl_FragColor = vec4(clamp(c, 0.0, 1.0), 1.0) * alpha;
 }`;
 
@@ -145,26 +117,23 @@ void main(){
   c += (texture2D(src, vUv + dir * 5.1764706).rgb + texture2D(src, vUv - dir * 5.1764706).rgb) * 0.0103814;
   gl_FragColor = vec4(c, 1.0);
 }`;
-/** Menünün altından geçen yazıyı eriten üst kenar: kareyi olduğu gibi, aşağı doğru silinerek çizer. */
-const COPY = /* glsl */ `
-precision highp float; uniform sampler2D src; uniform float edge, high; varying vec2 vUv;
+const DOWN = /* glsl */ `
+precision highp float; uniform sampler2D src; uniform vec2 dir; varying vec2 vUv;
 void main(){
-  float y = (1.0 - vUv.y) * high;
-  float a = edge > 0.0 ? 1.0 - smoothstep(edge * 0.5, edge, y) : 1.0;
-  gl_FragColor = vec4(texture2D(src, vUv).rgb, 1.0) * a;
+  vec3 c = texture2D(src, vUv).rgb * 0.36;
+  c += (texture2D(src, vUv + dir).rgb + texture2D(src, vUv - dir).rgb + texture2D(src, vUv + vec2(dir.x, -dir.y)).rgb + texture2D(src, vUv + vec2(-dir.x, dir.y)).rgb) * 0.16;
+  gl_FragColor = vec4(c, 1.0);
 }`;
+const COPY = 'precision highp float; uniform sampler2D src; varying vec2 vUv; void main(){ gl_FragColor = vec4(texture2D(src, vUv).rgb, 1.0); }';
 
-const LOOK: Record<GlassKind, { frost: number; body: number; lean: number; curve: number }> = {
-  button: { frost: 0.3, body: 0, lean: 7, curve: 0.55 },
-  bar: { frost: 0.75, body: 0.03, lean: 3, curve: 0.5 },
-  panel: { frost: 1.1, body: 0.05, lean: 0, curve: 0.38 },
+const LOOK: Record<GlassKind, { frost: number; body: number; curve: number }> = {
+  button: { frost: 0.6, body: 0, curve: 0.55 },
+  bar: { frost: 1.15, body: 0.03, curve: 0.5 },
+  panel: { frost: 1.6, body: 0.05, curve: 0.38 },
 };
-const PICK = '.segs [aria-pressed="true"], .nav-links [aria-current], .sizes [aria-pressed="true"], .layers .is-on';
-/** Şeklin dışına taşan damla için cam tuvalinin kenar payı. */
-const PAD = 40;
-const DROP = 21;
-/** Camlardan uzakta damla, içinden bakılan büyük bir kapsüle açılır. */
-const POD = { w: 112, h: 56 };
+const PICK = '.segs [aria-pressed="true"], .nav-links [aria-current], .sizes [aria-pressed="true"], .layers .is-on, .dock .swatches [aria-pressed="true"], a[aria-current]';
+/** Kalkan mercek camın dışına taşabilsin diye çizim payı. */
+const PAD = 18;
 
 type Spring = { x: number; v: number };
 const spring = (x = 0): Spring => ({ x, v: 0 });
@@ -172,7 +141,7 @@ function pull(s: Spring, to: number, k: number, c: number, dt: number) {
   s.v += ((to - s.x) * k - s.v * c) * dt;
   s.x += s.v * dt;
 }
-type State = { lens: Spring[] | null; on: number; lift: number; lx: Spring; ly: Spring; squash: Spring; touch: number; ctx: CanvasRenderingContext2D | null };
+type State = { lens: Spring[] | null; on: number; lift: number; squash: Spring; press: number; key: string; rad: number; pick: HTMLElement | null; pickRad: number };
 
 export class GlassLayer {
   private cam = new THREE.Camera();
@@ -180,103 +149,89 @@ export class GlassLayer {
   private mesh: THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial>;
   private glass: THREE.ShaderMaterial;
   private blur: THREE.ShaderMaterial;
+  private down: THREE.ShaderMaterial;
   private copy: THREE.ShaderMaterial;
-  private frame: THREE.FramebufferTexture | null = null;
   private rts: THREE.WebGLRenderTarget[] = [];
+  private rtKey = '';
   private states = new WeakMap<HTMLElement, State>();
-  private size = new THREE.Vector2();
   private view = new THREE.Vector2(1, 1);
   private tint = new THREE.Vector3();
-  private light = 0;
-  private mouse = { x: -999, y: -999, in: false, down: false };
-  private drop = { x: spring(-999), y: spring(-999), r: spring(0), open: spring(0) };
-  private clock = 0;
-  private moved = false;
-  private fine = window.matchMedia('(hover: hover) and (pointer: fine)').matches;
-  private edge: HTMLCanvasElement | null = document.querySelector('.scroll-edge');
+  private light = colorById(getColor()).light ? 1 : 0;
+  private pressed: Element | null = null;
+  private edge = document.querySelector<HTMLCanvasElement>('.scroll-edge');
+  private edgeOn = false;
+  private flows = [...document.querySelectorAll<HTMLElement>('.flow, .foot, .hero-foot')];
+  private pins = [...document.querySelectorAll<HTMLElement>('.pin')];
+  private bar = document.querySelector<HTMLElement>('.nav-bar');
   private off: () => void;
+  /** Dokunmatikte akan bölümlerin kartları CSS camı kullanır: parmakla kaydırırken yerlerinden oynamazlar. */
+  private touch = window.matchMedia('(pointer: coarse)').matches;
+  /** Yaylardan biri hâlâ hareketliyse true. */
+  moving = false;
 
   constructor(private gl: THREE.WebGLRenderer, private reduced: () => boolean) {
-    const V = () => ({ value: new THREE.Vector2() });
     const V4 = () => ({ value: new THREE.Vector4() });
     const N = () => ({ value: 0 });
     const flat = { depthTest: false, depthWrite: false, toneMapped: false } as const;
-    const over = { ...flat, transparent: true, premultipliedAlpha: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor } as const;
     this.glass = new THREE.ShaderMaterial({
-      ...over,
+      ...flat,
+      transparent: true,
+      premultipliedAlpha: true,
+      blending: THREE.CustomBlending,
+      blendSrc: THREE.OneFactor,
+      blendDst: THREE.OneMinusSrcAlphaFactor,
       side: THREE.DoubleSide,
       vertexShader: VERT,
       fragmentShader: FRAG,
       uniforms: {
-        frame: { value: null }, silk: { value: null }, soft: { value: null }, mist: { value: null }, view: { value: this.view }, quad: V4(), box: V4(), drop: V4(), lens: V4(),
-        lensP: { value: new THREE.Vector3() }, tint: { value: new THREE.Vector3() }, ptr: V(), lamp: V(),
-        rad: N(), bezel: N(), curve: N(), frost: N(), body: N(), lit: N(), light: N(), touch: N(),
+        frame: { value: null }, silk: { value: null }, soft: { value: null }, mist: { value: null }, view: { value: this.view }, quad: V4(), box: V4(), lens: V4(),
+        lensP: { value: new THREE.Vector3() }, tint: { value: new THREE.Vector3() },
+        rad: N(), bezel: N(), curve: N(), frost: N(), body: N(), lit: N(), light: N(), press: N(),
       },
     });
-    this.blur = new THREE.ShaderMaterial({ ...flat, vertexShader: FULL, fragmentShader: BLUR, uniforms: { src: { value: null }, dir: V() } });
-    this.copy = new THREE.ShaderMaterial({ ...over, vertexShader: FULL, fragmentShader: COPY, uniforms: { src: { value: null }, edge: N(), high: N() } });
+    const pass = (fragmentShader: string) => new THREE.ShaderMaterial({ ...flat, vertexShader: FULL, fragmentShader, uniforms: { src: { value: null }, dir: { value: new THREE.Vector2() } } });
+    this.blur = pass(BLUR);
+    this.down = pass(DOWN);
+    this.copy = pass(COPY);
     this.mesh = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.glass);
     this.mesh.frustumCulled = false;
     this.scene.add(this.mesh);
 
-    const m = this.mouse;
-    const move = (e: PointerEvent) => {
-      if (!m.in && this.drop.r.x < 1) {
-        this.drop.x.x = e.clientX;
-        this.drop.y.x = e.clientY;
-      }
-      m.x = e.clientX;
-      m.y = e.clientY;
-      m.in = true;
-      if (e.pointerType === 'mouse') this.moved = true;
-    };
-    const down = (e: PointerEvent) => {
-      move(e);
-      m.down = true;
+    const press = (e: PointerEvent) => {
+      this.pressed = e.target as Element;
       for (const g of glasses) {
         const s = this.states.get(g.node);
-        if (s && g.kind !== 'panel' && g.node.contains(e.target as Node)) s.squash.v -= 95;
+        if (s && g.kind !== 'panel' && g.node.contains(this.pressed)) s.squash.v -= 80;
       }
     };
-    const up = (e: PointerEvent) => {
-      m.down = false;
-      if (e.pointerType !== 'mouse') m.in = false;
+    const free = () => {
+      this.pressed = null;
     };
-    const leave = () => {
-      m.in = false;
-    };
-    window.addEventListener('pointermove', move, { passive: true });
-    window.addEventListener('pointerdown', down, { passive: true });
-    window.addEventListener('pointerup', up, { passive: true });
-    window.addEventListener('pointercancel', up, { passive: true });
-    document.documentElement.addEventListener('pointerleave', leave);
+    window.addEventListener('pointerdown', press, { passive: true });
+    window.addEventListener('pointerup', free, { passive: true });
+    window.addEventListener('pointercancel', free, { passive: true });
     this.off = () => {
-      window.removeEventListener('pointermove', move);
-      window.removeEventListener('pointerdown', down);
-      window.removeEventListener('pointerup', up);
-      window.removeEventListener('pointercancel', up);
-      document.documentElement.removeEventListener('pointerleave', leave);
+      window.removeEventListener('pointerdown', press);
+      window.removeEventListener('pointerup', free);
+      window.removeEventListener('pointercancel', free);
     };
   }
 
   dispose() {
     this.off();
-    this.frame?.dispose();
     this.rts.forEach((r) => r.dispose());
-    [this.glass, this.blur, this.copy].forEach((m) => m.dispose());
+    [this.glass, this.blur, this.down, this.copy].forEach((m) => m.dispose());
     this.mesh.geometry.dispose();
   }
 
-  private fit() {
-    this.gl.getDrawingBufferSize(this.size);
-    const { x: w, y: h } = this.size;
-    if (this.frame && this.frame.image.width === w && this.frame.image.height === h) return;
-    this.frame?.dispose();
+  /** Bulanık kopyalar CSS pikseline göre boyutlanır: her ekranda aynı yumuşaklık, düşük maliyet. */
+  private fit(w: number, h: number) {
+    const key = `${w}|${h}`;
+    if (key === this.rtKey) return;
+    this.rtKey = key;
     this.rts.forEach((r) => r.dispose());
-    this.frame = new THREE.FramebufferTexture(w, h);
-    this.frame.minFilter = this.frame.magFilter = THREE.LinearFilter;
     const rt = (k: number) => new THREE.WebGLRenderTarget(Math.max(2, Math.round(w / k)), Math.max(2, Math.round(h / k)), { depthBuffer: false });
-    this.rts = [rt(1.5), rt(1.5), rt(4), rt(4), rt(10), rt(10)];
+    this.rts = [rt(1.35), rt(2.4), rt(2.4), rt(7), rt(7)];
   }
 
   private pass(mat: THREE.ShaderMaterial, to: THREE.WebGLRenderTarget | null) {
@@ -285,120 +240,69 @@ export class GlassLayer {
     this.gl.render(this.scene, this.cam);
   }
 
-  private smear(src: THREE.Texture, to: THREE.WebGLRenderTarget, x: number, y: number) {
-    const u = this.blur.uniforms;
-    u.src.value = src;
-    u.dir.value.set(x, y);
-    this.pass(this.blur, to);
+  private smear(mat: THREE.ShaderMaterial, src: THREE.Texture, to: THREE.WebGLRenderTarget, x: number, y: number) {
+    mat.uniforms.src.value = src;
+    mat.uniforms.dir.value.set(x, y);
+    this.pass(mat, to);
   }
 
-  /** Sahne ekrana çizildikten hemen sonra çağrılır. */
-  render(dt: number, w: number, h: number) {
-    this.fit();
-    const gl = this.gl;
-    const frame = this.frame!;
-    const [a, silk, b, soft, e, mist] = this.rts;
+  /** Sahne dokusunu ekrana basar ve üstüne camları çizer. */
+  render(frame: THREE.Texture, dt: number, w: number, h: number, zoomed: boolean) {
+    this.fit(w, h);
+    const [silk, a, soft, b, mist] = this.rts;
     this.view.set(w, h);
-    gl.copyFramebufferToTexture(frame);
-    this.smear(frame, a, 1 / a.width, 0);
-    this.smear(a.texture, silk, 0, 1 / a.height);
-    this.smear(silk.texture, b, 1 / b.width, 0);
-    this.smear(b.texture, soft, 0, 1 / b.height);
-    this.smear(soft.texture, e, 1 / e.width, 0);
-    this.smear(e.texture, mist, 0, 1 / e.height);
-    gl.setRenderTarget(null);
+    this.smear(this.down, frame, silk, 0.75 / silk.width, 0.75 / silk.height);
+    this.smear(this.blur, silk.texture, a, 1 / a.width, 0);
+    this.smear(this.blur, a.texture, soft, 0, 1 / a.height);
+    this.smear(this.blur, soft.texture, b, 1 / b.width, 0);
+    this.smear(this.blur, b.texture, mist, 0, 1 / b.height);
+    this.copy.uniforms.src.value = frame;
+    this.pass(this.copy, null);
 
     const c = colorById(getColor());
     this.light += ((c.light ? 1 : 0) - this.light) * (1 - Math.exp(-7 * dt));
-    this.tint.lerpVectors(new THREE.Vector3(c.id === 'black' ? 0.045 : 0.1, 0.03, 0.045), c.id === 'silver' ? new THREE.Vector3(0.97, 0.965, 0.95) : new THREE.Vector3(0.93, 0.955, 1), this.light);
+    this.tint.set(c.id === 'black' ? 0.045 : 0.1, 0.03, 0.045).lerp(c.id === 'silver' ? SILVER : GLACIER, this.light);
     const u = this.glass.uniforms;
     u.frame.value = frame;
     u.silk.value = silk.texture;
     u.soft.value = soft.texture;
     u.mist.value = mist.texture;
 
+    this.moving = scrub.held;
     const calm = this.reduced();
-    const m = this.mouse;
-    const drop = this.drop;
-    const zoom = document.getElementById('zoom')?.getBoundingClientRect();
-    const list = [...glasses].map((g) => ({ g, r: g.node.getBoundingClientRect() })).filter(({ r }) => r.width > 8 && r.bottom > -PAD && r.top < h + PAD);
-
-    // imleç yokken (telefonda ve sayfa ilk açıldığında) kapsül girişte kendi kendine süzülür
-    this.clock += dt;
-    const top = window.scrollY < h * 0.25;
-    const idle = !m.in && !this.moved && top && !calm;
-    if (idle) {
-      m.x = w / 2 + Math.max(0, Math.min(150, w / 2 - POD.w - 14)) * Math.sin(this.clock * 0.55);
-      m.y = h * (0.5 + 0.075 * Math.sin(this.clock * 0.83 + 1));
-      if (drop.x.x < -900) {
-        drop.x.x = m.x;
-        drop.y.x = m.y;
-      }
+    const src = this.gl.domElement;
+    const k = src.width / w;
+    const later: { g: GlassEntry; r: DOMRect }[] = [];
+    for (const g of glasses) {
+      if (this.touch && g.node.closest('.flow')) continue;
+      const r = g.node.getBoundingClientRect();
+      if (r.width < 8 || r.bottom < -PAD || r.top > h + PAD) continue;
+      const nav = !!g.node.closest('.nav');
+      const dark = g.node.classList.contains('zoom-card') || (nav && zoomed);
+      if (dark !== g.node.classList.contains('on-dark')) g.node.classList.toggle('on-dark', dark);
+      this.draw(g, r, dt, calm, dark);
+      if (g.over) later.push({ g, r });
     }
-    const awake = idle || (this.fine && m.in && !calm);
-    // imleç damlası: camlara yaklaşınca eriyip karışır, içindeyken kaybolur
-    const inside = list.some(({ r }) => m.x > r.left && m.x < r.right && m.y > r.top && m.y < r.bottom);
-    const gap = Math.min(999, ...list.map(({ r }) => Math.hypot(Math.max(r.left - m.x, 0, m.x - r.right), Math.max(r.top - m.y, 0, m.y - r.bottom))));
-    const steps = Math.max(1, Math.ceil(dt / 0.008));
-    for (let i = 0; i < steps; i++) {
-      const q = dt / steps;
-      pull(drop.open, awake && gap > 62 ? 1 : 0, 150, 17, q);
-      pull(drop.x, m.x, 210, 21, q);
-      pull(drop.y, m.y, 210, 21, q);
-      pull(drop.r, awake && !inside ? DROP * (m.down ? 1.35 : 1) : 0, 190, 17, q);
-    }
-    const wet = drop.r.x > 2 ? drop.r.x : 0;
 
-    const nearest = !wet ? null : list.reduce<{ e: GlassEntry | null; d: number }>((best, { g, r }) => {
-      const dx = Math.max(r.left - drop.x.x, 0, drop.x.x - r.right);
-      const dy = Math.max(r.top - drop.y.x, 0, drop.y.x - r.bottom);
-      const d = Math.hypot(dx, dy);
-      return d < best.d ? { e: g, d } : best;
-    }, { e: null, d: PAD - 2 }).e;
-
-    const own = list.filter(({ g }) => g.over || !this.fine);
-    if (own.length || this.edge) {
-      gl.setClearColor(0x000000, 0);
-      const src = gl.domElement;
-      const k = src.width / w;
-      if (this.edge) {
-        const bar = document.querySelector('.nav-bar')?.getBoundingClientRect();
-        const eh = Math.round((bar?.bottom ?? 68) + 16);
-        gl.clear();
-        this.copy.uniforms.src.value = frame;
-        this.copy.uniforms.edge.value = eh;
-        this.copy.uniforms.high.value = h;
-        this.pass(this.copy, null);
-        this.stamp(this.edge, 0, 0, w, eh, k);
+    // yalnızca altından yazı geçerken: üst şerit ve açık menü kendi tuvaline kopyalanır
+    if (this.edge) {
+      const low = (this.bar?.getBoundingClientRect().bottom ?? 68) + 14;
+      const busy = this.flows.some((f) => {
+        const r = f.getBoundingClientRect();
+        return r.top < low && r.bottom > 0;
+      }) || this.pins.some((f) => {
+        const r = f.getBoundingClientRect();
+        return r.top < -1 && r.bottom > 0;
+      });
+      if (busy !== this.edgeOn) {
+        this.edgeOn = busy;
+        this.edge.style.visibility = busy ? 'visible' : 'hidden';
       }
-      for (const { g, r } of own) {
-        gl.clear();
-        const dark = g.node.classList.contains('zoom-card') || (!!g.node.closest('.nav') && !!zoom && zoom.top < 40 && zoom.bottom > 40);
-        g.node.classList.toggle('on-dark', dark);
-        this.draw(g, r, dt, calm, g === nearest ? wet : 0, dark);
-        this.stamp(g.canvas, r.left - PAD, r.top - PAD, r.width + PAD * 2, r.height + PAD * 2, k);
-        g.canvas.style.display = 'block';
-      }
-      this.copy.uniforms.src.value = frame;
-      this.copy.uniforms.edge.value = 0;
-      this.pass(this.copy, null);
+      if (busy) this.stamp(this.edge, 0, 0, w, low, k);
     }
-    for (const { g, r } of list) if (!g.over && this.fine) this.draw(g, r, dt, calm, g === nearest ? wet : 0, false);
-
-    if (wet && !nearest) {
-      const x = drop.x.x;
-      const y = drop.y.x;
-      const pace = Math.min(0.32, Math.hypot(drop.x.v, drop.y.v) / 4200);
-      const wide = Math.abs(drop.x.v) > Math.abs(drop.y.v) ? 1 : -1; // hız yönünde uzar
-      const open = Math.max(0, drop.open.x) * (wet / DROP);
-      const rx = (wet + (POD.w - DROP) * open) * (1 + pace * wide * 0.7);
-      const ry = (wet + (POD.h - DROP) * open) * (1 - pace * wide * 0.7);
-      this.set(x, y, rx, ry, Math.min(rx, ry), { frost: 0.12, body: 0, curve: 0.55 }, false);
-      u.lensP.value.set(0, 0, 0);
-      u.drop.value.set(0, 0, 0, 1);
-      u.touch.value = 0;
-      u.lit.value = 0;
-      this.pass(this.glass, null);
+    for (const { g, r } of later) {
+      this.stamp(g.canvas, r.left, r.top, r.width, r.height, k);
+      if (g.canvas.style.display !== 'block') g.canvas.style.display = 'block';
     }
   }
 
@@ -408,84 +312,94 @@ export class GlassLayer {
     if (cv.width !== pw || cv.height !== ph) {
       cv.width = pw;
       cv.height = ph;
+      if (cv === this.edge) cv.style.height = `${h}px`;
     }
-    const ctx = cv.getContext('2d');
-    if (!ctx) return;
-    ctx.globalCompositeOperation = 'copy';
-    ctx.drawImage(this.gl.domElement, Math.round(x * k), Math.round(y * k), pw, ph, 0, 0, pw, ph);
+    const ctx = cv.getContext('2d', { alpha: false });
+    ctx?.drawImage(this.gl.domElement, Math.round(x * k), Math.round(y * k), pw, ph, 0, 0, pw, ph);
   }
 
-  private set(cx: number, cy: number, hw: number, hh: number, r: number, look: { frost: number; body: number; curve: number }, dark: boolean) {
+  private draw(g: GlassEntry, r: DOMRect, dt: number, calm: boolean, dark: boolean) {
+    let s = this.states.get(g.node);
+    if (!s) {
+      s = { lens: null, on: 0, lift: 0, squash: spring(), press: 0, key: '', rad: 0, pick: null, pickRad: 0 };
+      this.states.set(g.node, s);
+    }
+    const key = `${Math.round(r.width)}|${Math.round(r.height)}`;
+    if (key !== s.key) {
+      s.key = key;
+      s.rad = parseFloat(getComputedStyle(g.node).borderTopLeftRadius) || 0;
+      s.pick = null;
+    }
+    const held = scrub.held && !!scrub.box && g.node.contains(scrub.box);
+    const pick = (held ? scrub.item : null) ?? g.node.querySelector<HTMLElement>(PICK);
+    if (pick && pick !== s.pick) {
+      s.pick = pick;
+      s.pickRad = parseFloat(getComputedStyle(pick).borderTopLeftRadius) || 0;
+    }
+    let goal: number[] | null = null;
+    if (pick && pick.offsetWidth > 4) {
+      const q = pick.getBoundingClientRect();
+      // büyüyen yazı ölçümü oynatmasın diye boyut düzenden, merkez ekrandan
+      const pad = pick.closest('.swatches') ? 7 : 0;
+      goal = [q.left - r.left + q.width / 2, q.top - r.top + q.height / 2, pick.offsetWidth / 2 + pad, pick.offsetHeight / 2 + pad];
+      if (held) {
+        const area = scrub.box!.getBoundingClientRect();
+        const axis = scrub.box!.dataset.scrub;
+        const fit = (v: number, lo: number, hi: number) => (hi < lo ? (lo + hi) / 2 : THREE.MathUtils.clamp(v, lo, hi));
+        if (axis !== 'y') goal[0] = fit(scrub.x, area.left + goal[2], area.right - goal[2]) - r.left;
+        if (axis !== 'x') goal[1] = fit(scrub.y, area.top + goal[3], area.bottom - goal[3]) - r.top;
+      }
+    }
+    if (goal && !s.lens) s.lens = goal.map((v) => spring(v));
+    const steps = Math.max(1, Math.ceil(dt / 0.008));
+    const [sk, sc] = held ? [620, 40] : [260, 23];
+    for (let i = 0; i < steps; i++) {
+      const q = dt / steps;
+      pull(s.squash, 0, 420, 15, q);
+      if (goal && s.lens) for (let j = 0; j < 4; j++) pull(s.lens[j], goal[j], j < 2 ? sk : 260, j < 2 ? sc : 23, q);
+    }
+    if (calm) {
+      s.squash = spring();
+      if (goal) s.lens = goal.map((v) => spring(v));
+    }
+    s.on += ((goal ? 1 : 0) - s.on) * (1 - Math.exp(-12 * dt));
+    s.press += ((this.pressed && g.kind === 'button' && g.node.contains(this.pressed) ? 1 : 0) - s.press) * (1 - Math.exp(-12 * dt));
+
+    const hw = r.width / 2 + s.squash.x;
+    const hh = r.height / 2 + s.squash.x * 0.6;
+    const cx = r.left + r.width / 2;
+    const cy = r.top + r.height / 2;
+    const rad = Math.min(s.rad, hw, hh);
+    const look = LOOK[g.kind];
     const u = this.glass.uniforms;
     u.quad.value.set(cx - hw - PAD, cy - hh - PAD, (hw + PAD) * 2, (hh + PAD) * 2);
     u.box.value.set(cx, cy, hw, hh);
-    u.rad.value = r;
-    u.bezel.value = Math.max(8, r * (look.curve > 0.4 ? 0.96 : 0.85));
+    u.rad.value = rad;
+    u.bezel.value = Math.max(8, rad * (look.curve > 0.4 ? 0.96 : 0.85));
     u.frost.value = look.frost;
     u.curve.value = look.curve;
     u.body.value = look.body;
     u.light.value = dark ? 0 : this.light;
     if (dark) u.tint.value.set(0.07, 0.055, 0.17);
     else u.tint.value.copy(this.tint);
-    u.ptr.value.set(this.mouse.x, this.mouse.y);
-    // ışık hep soldan yukarıdan gelir, imleç onu biraz çevirir
-    const dx = this.mouse.in ? THREE.MathUtils.clamp((this.mouse.x - cx) / 500, -0.6, 0.6) : 0;
-    const dy = this.mouse.in ? THREE.MathUtils.clamp((this.mouse.y - cy) / 500, -0.3, 0.3) : 0;
-    u.lamp.value.set(-0.66 + dx, -0.75 + dy).normalize();
-  }
-
-  private draw(g: GlassEntry, r: DOMRect, dt: number, calm: boolean, wet: number, dark: boolean) {
-    let s = this.states.get(g.node);
-    if (!s) {
-      s = { lens: null, on: 0, lift: 0, lx: spring(), ly: spring(), squash: spring(), touch: 0, ctx: null };
-      this.states.set(g.node, s);
-    }
-    const look = LOOK[g.kind];
-    const m = this.mouse;
-    const cx = r.left + r.width / 2;
-    const cy = r.top + r.height / 2;
-    const over = m.in && m.x > r.left && m.x < r.right && m.y > r.top && m.y < r.bottom;
-    const steps = Math.max(1, Math.ceil(dt / 0.008));
-    const lean = over && !calm ? look.lean : 0;
-    s.touch += ((over ? (m.down ? 1.7 : 1) : 0) - s.touch) * (1 - Math.exp(-9 * dt));
-
-    const pick = g.node.querySelector<HTMLElement>(PICK);
-    const pr = pick?.getBoundingClientRect();
-    const has = !!pr && pr.width > 4;
-    const goal = has ? [pr.left - r.left + pr.width / 2, pr.top - r.top + pr.height / 2, pr.width / 2, pr.height / 2] : null;
-    if (goal && !s.lens) s.lens = goal.map((v) => spring(v));
-    for (let i = 0; i < steps; i++) {
-      const q = dt / steps;
-      pull(s.lx, ((m.x - cx) / (r.width / 2)) * lean, 260, 15, q);
-      pull(s.ly, ((m.y - cy) / (r.height / 2)) * lean, 260, 15, q);
-      pull(s.squash, 0, 420, 14, q);
-      if (goal && s.lens) goal.forEach((v, j) => pull(s.lens![j], v, 230, 21, q));
-    }
-    if (calm && goal && s.lens) goal.forEach((v, j) => (s.lens![j] = spring(v)));
-    s.on += ((has ? 1 : 0) - s.on) * (1 - Math.exp(-10 * dt));
-
-    const sx = Math.abs(s.lx.x) * 0.55 + s.squash.x;
-    const sy = Math.abs(s.ly.x) * 0.55 + s.squash.x * 0.6;
-    const hw = r.width / 2 + sx;
-    const hh = r.height / 2 + sy;
-    const radius = Math.min(parseFloat(getComputedStyle(g.node).borderTopLeftRadius) || 0, hw, hh);
-    this.set(cx + s.lx.x * 0.6, cy + s.ly.x * 0.6, hw, hh, radius, look, dark);
-    const u = this.glass.uniforms;
-    u.touch.value = s.touch;
+    u.press.value = s.press;
     u.lit.value = g.node.getAttribute('aria-pressed') === 'true' ? 1 : 0;
-    if (s.lens && s.on > 0.01 && pick) {
+    if (s.lens && s.on > 0.01) {
       const [x, y, w, h] = s.lens;
-      const go = Math.min(1, Math.hypot(x.v, y.v) / 700);
-      s.lift += (go - s.lift) * (1 - Math.exp(-14 * dt));
-      const grow = 5 * s.lift;
-      const flow = Math.min(0.16, Math.abs(x.v) / 6000);
+      const speed = Math.hypot(x.v, y.v);
+      s.lift += ((held ? 1 : Math.min(0.6, speed / 1100)) - s.lift) * (1 - Math.exp(-13 * dt));
+      const grow = 8 * s.lift;
+      const flow = Math.min(0.14, Math.abs(x.v) / 7000);
       const bw = Math.max(4, w.x * (1 + flow) + grow);
-      const bh = Math.max(4, h.x * (1 - flow * 0.7) + grow);
-      const br = Math.min(parseFloat(getComputedStyle(pick).borderTopLeftRadius) || 0, bw, bh);
+      const bh = Math.max(4, h.x * (1 - flow * 0.6) + grow);
+      const pr = s.pickRad >= 40 ? 999 : s.pickRad + grow;
       u.lens.value.set(r.left + x.x, r.top + y.x, bw, bh);
-      u.lensP.value.set(br, s.on, s.lift);
+      u.lensP.value.set(Math.min(pr, bw, bh), s.on, s.lift);
+      if (speed > 2 || s.lift > 0.02) this.moving = true;
     } else u.lensP.value.set(0, 0, 0);
-    u.drop.value.set(this.drop.x.x, this.drop.y.x, wet, 34);
+    if (Math.abs(s.squash.v) > 1 || s.press > 0.02) this.moving = true;
     this.pass(this.glass, null);
   }
 }
+const SILVER = new THREE.Vector3(0.97, 0.965, 0.95);
+const GLACIER = new THREE.Vector3(0.93, 0.955, 1);

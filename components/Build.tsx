@@ -43,7 +43,7 @@ export default function Build() {
           </fieldset>
           <fieldset>
             <legend>Kapasite</legend>
-            <div className="sizes">
+            <div className="sizes" data-scrub="xy">
               {STORAGE.map((x, i) => (
                 <button key={x.id} type="button" aria-pressed={i === size} onClick={() => setSize(i)}>
                   <strong>{x.id}</strong>

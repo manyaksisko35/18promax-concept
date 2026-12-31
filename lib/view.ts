@@ -1,91 +1,140 @@
 import * as THREE from 'three';
 
-/** Zoom bölümündeki vektör manzaranın dokuları: üstündeki cam da kuleyi ve kediyi kırabilsin. */
+/**
+ * Zoom bölümü. Vektör manzarayı her karede yeniden çizmek tarayıcıyı yoruyordu; bunun yerine
+ * her büyütme adımı ekran çözünürlüğünde bir kez dokuya alınır, yakınlaşma GPU'da yapılır.
+ */
 const LEVELS = [0.5, 1, 2, 4, 8];
 const W = 1600;
 const H = 900;
+export const zoomBox = (z: number) => [-W / z / 2, (-H / z) * 0.44, W / z, H / z] as const;
+
+/** Zoom bileşeni buraya yazar; dokular hazır değilken SVG'nin kendisi görünür. */
+export const zoomState = { z: 0.5, ready: false };
+
+type Plane = THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>;
 
 export class ZoomView {
   private scene = new THREE.Scene();
   private cam = new THREE.OrthographicCamera(0, 1, 0, 1, -10, 10);
-  private planes: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>[] = [];
-  private busy = false;
-  private dead = false;
-  private back = new THREE.Mesh(new THREE.PlaneGeometry(9000, 9000), new THREE.MeshBasicMaterial({ color: '#2c2160', toneMapped: false, depthTest: false, side: THREE.DoubleSide }));
+  private planes: Plane[] = [];
+  private wink: Plane | null = null;
+  private svg = document.querySelector<SVGSVGElement>('.zoom-scene');
+  private job = 0;
+  private aspect = 0;
+  private width = 0;
 
-  constructor() {
-    this.scene.add(this.back);
-  }
-
-  private async paint(svg: SVGSVGElement) {
-    if (this.busy) return;
-    this.busy = true;
-    for (const [i, z] of LEVELS.entries()) {
-      const w = W / z;
-      const h = H / z;
-      const copy = svg.cloneNode(true) as SVGSVGElement;
-      copy.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
-      copy.setAttribute('viewBox', `${-w / 2} ${-h * 0.44} ${w} ${h}`);
-      copy.setAttribute('width', '1280');
-      copy.setAttribute('height', '720');
-      copy.removeAttribute('class');
-      const url = URL.createObjectURL(new Blob([new XMLSerializer().serializeToString(copy)], { type: 'image/svg+xml' }));
+  private async raster(gl: THREE.WebGLRenderer, z: number, vw: number, vh: number, blink: boolean) {
+    const [x, y, w, h] = zoomBox(z);
+    const s = Math.max(vw / w, vh / h);
+    // görünen alan ve küçük bir pay; ekranın oranına göre kesilir
+    const rw = Math.min(w, (vw / s) * 1.06);
+    const rh = Math.min(h, (vh / s) * 1.12);
+    const cx = x + w / 2;
+    const cy = y + h / 2;
+    const k = Math.min(Math.min(window.devicePixelRatio || 1, 2) * s, 2600 / rw, 2600 / rh);
+    const copy = this.svg!.cloneNode(true) as SVGSVGElement;
+    copy.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
+    copy.setAttribute('viewBox', `${cx - rw / 2} ${cy - rh / 2} ${rw} ${rh}`);
+    copy.setAttribute('width', String(Math.round(rw * k)));
+    copy.setAttribute('height', String(Math.round(rh * k)));
+    copy.removeAttribute('class');
+    if (blink) copy.querySelector('.cat-eyes')?.setAttribute('transform', 'translate(0 5.7) scale(1 0.08)');
+    const url = URL.createObjectURL(new Blob([new XMLSerializer().serializeToString(copy)], { type: 'image/svg+xml' }));
+    try {
       const img = new Image();
       img.src = url;
-      try {
-        await img.decode();
-      } catch {
-        URL.revokeObjectURL(url);
-        continue;
-      }
-      URL.revokeObjectURL(url);
-      if (this.dead) return;
+      await img.decode();
       const t = new THREE.Texture(img);
       t.colorSpace = THREE.SRGBColorSpace;
-      t.generateMipmaps = false;
-      t.minFilter = THREE.LinearFilter;
       t.flipY = false;
+      t.anisotropy = 4;
       t.needsUpdate = true;
-      const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: t, toneMapped: false, depthTest: false, side: THREE.DoubleSide }));
-      m.position.set(0, -h * 0.44 + h / 2, 0);
-      m.renderOrder = i + 1;
-      this.planes.push(m);
-      this.scene.add(m);
-      await new Promise((r) => window.setTimeout(r, 60));
+      gl.initTexture(t);
+      const m: Plane = new THREE.Mesh(new THREE.PlaneGeometry(rw, rh), new THREE.MeshBasicMaterial({ map: t, toneMapped: false, depthTest: false, depthWrite: false, side: THREE.DoubleSide }));
+      m.position.set(cx, cy, 0);
+      return m;
+    } finally {
+      URL.revokeObjectURL(url);
     }
   }
 
-  /** Bölüm ekrandaysa çizer; ekranı tamamen kaplıyorsa true döner. */
-  render(gl: THREE.WebGLRenderer, w: number, h: number): 'none' | 'part' | 'full' {
-    const svg = document.querySelector<SVGSVGElement>('.zoom-scene');
-    const r = svg?.getBoundingClientRect();
-    if (!svg || !r) return 'none';
-    if (r.top < h * 2.5 && r.bottom > -h) void this.paint(svg);
-    if (r.top >= h || r.bottom <= 0) return 'none';
-    const vb = svg.viewBox.baseVal;
-    const s = Math.max(r.width / vb.width, r.height / vb.height);
-    const cx = vb.x + vb.width / 2;
-    const cy = vb.y + vb.height / 2;
-    this.cam.left = cx - (r.left + r.width / 2) / s;
+  /** Boşta kalınan anlarda sırayla hazırlar; ekran oranı değişince yeniler. */
+  async prepare(gl: THREE.WebGLRenderer, vw: number, vh: number) {
+    if (!this.svg || (Math.abs(vw / vh - this.aspect) < 0.06 && Math.abs(vw - this.width) < 80)) return;
+    this.aspect = vw / vh;
+    this.width = vw;
+    const job = ++this.job;
+    const made: Plane[] = [];
+    const rest = () => new Promise<void>((r) => ('requestIdleCallback' in window ? window.requestIdleCallback(() => r(), { timeout: 500 }) : setTimeout(r, 90)));
+    try {
+      for (const [i, z] of [...LEVELS, 8].entries()) {
+        await rest();
+        if (job !== this.job) throw new Error('eski');
+        const m = await this.raster(gl, z, vw, vh, i === LEVELS.length);
+        m.renderOrder = i;
+        made.push(m);
+      }
+      if (job !== this.job) throw new Error('eski');
+    } catch {
+      made.forEach(drop);
+      return;
+    }
+    this.clear();
+    this.wink = made.pop()!;
+    this.planes = made;
+    this.scene.add(...made, this.wink);
+    zoomState.ready = true;
+    document.documentElement.classList.add('gl-zoom');
+  }
+
+  /** Bölüm ekrandaysa çizer; ekranı tamamen kaplıyorsa 'full' döner. */
+  place(h: number): 'none' | 'part' | 'full' {
+    const r = this.svg?.getBoundingClientRect();
+    if (!r || !zoomState.ready || r.top >= h || r.bottom <= 0) return 'none';
+    return r.top <= 0 && r.bottom >= Math.min(h, window.innerHeight) - 1 ? 'full' : 'part';
+  }
+
+  render(gl: THREE.WebGLRenderer, w: number, h: number, calm: boolean) {
+    const r = this.svg!.getBoundingClientRect();
+    const [x, y, vw, vh] = zoomBox(zoomState.z);
+    const s = Math.max(r.width / vw, r.height / vh);
+    this.cam.left = x + vw / 2 - (r.left + r.width / 2) / s;
     this.cam.right = this.cam.left + w / s;
-    this.cam.top = cy - (r.top + r.height / 2) / s;
+    this.cam.top = y + vh / 2 - (r.top + r.height / 2) / s;
     this.cam.bottom = this.cam.top + h / s;
     this.cam.updateProjectionMatrix();
-    const top = Math.max(0, r.top);
-    const low = Math.min(h, r.bottom);
-    gl.setScissor(0, h - low, w, low - top);
-    gl.setScissorTest(true);
+    // yalnızca iki komşu adım gerekli
+    const at = Math.log2(zoomState.z / 0.5);
+    this.planes.forEach((m, i) => (m.visible = i === Math.floor(at + 0.001) || i === Math.ceil(at - 0.001)));
+    this.wink!.visible = !calm && zoomState.z > 3 && performance.now() % 4700 < 130;
+    const top = Math.max(0, r.top) / h;
+    const low = Math.min(h, r.bottom) / h;
+    const rt = gl.getRenderTarget()!;
+    rt.scissor.set(0, Math.floor((1 - low) * rt.height), rt.width, Math.ceil((low - top) * rt.height));
+    rt.scissorTest = true;
+    gl.setRenderTarget(rt);
     gl.render(this.scene, this.cam);
-    gl.setScissorTest(false);
-    return top <= 0 && low >= Math.min(h, window.innerHeight) ? 'full' : 'part';
+    rt.scissorTest = false;
+    gl.setRenderTarget(rt);
+  }
+
+  private clear() {
+    [...this.planes, ...(this.wink ? [this.wink] : [])].forEach(drop);
+    this.planes = [];
+    this.wink = null;
   }
 
   dispose() {
-    this.dead = true;
-    [...this.planes, this.back].forEach((m) => {
-      m.material.map?.dispose();
-      m.material.dispose();
-      m.geometry.dispose();
-    });
+    this.job++;
+    this.clear();
+    zoomState.ready = false;
+    document.documentElement.classList.remove('gl-zoom');
   }
+}
+function drop(m: Plane) {
+  m.removeFromParent();
+  m.material.map?.dispose();
+  m.material.dispose();
+  m.geometry.dispose();
 }

@@ -10,6 +10,7 @@ import { Backdrop } from './backdrop';
 import { GlassLayer } from './glass';
 import { Title } from './title';
 import { ZoomView } from './view';
+import { scrub } from './scrub';
 
 const FOV = 30;
 const CAM_Z = 6;
@@ -62,6 +63,10 @@ function screenGeometry(src: THREE.BufferGeometry) {
   return g;
 }
 
+const depthOnly = (side: THREE.Side) => new THREE.MeshBasicMaterial({ colorWrite: false, side, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 2 });
+const DEPTH = depthOnly(THREE.FrontSide);
+const DEPTH_BOTH = depthOnly(THREE.DoubleSide);
+
 export type StageStatus = 'loading' | 'ready' | 'failed';
 
 export class Stage {
@@ -72,6 +77,8 @@ export class Stage {
   private camera = new THREE.PerspectiveCamera(FOV, 1, 0.1, 40);
   private env: THREE.Texture;
   private units: Unit[] = [];
+  private phones = new THREE.Group();
+  private shells: THREE.Mesh[] = [];
   private internals = new THREE.Group();
   private screenTex: THREE.CanvasTexture;
   private active: ColorId = getColor();
@@ -82,10 +89,15 @@ export class Stage {
   private spin = { yaw: 0, vel: 0, drag: false };
   private apertureNow = 1.48;
   private dpr = 1;
+  private quality = 1;
   private slow = 0;
   private frames = 0;
   private last = 0;
-  private raf = 0;
+  private readyAt = Infinity;
+  private busyUntil = 0;
+  private wasBusy = false;
+  private scrollAt = -1;
+  private buffer: THREE.WebGLRenderTarget | null = null;
   private drawn = false;
   private live = false;
   private intro = 0;
@@ -104,7 +116,7 @@ export class Stage {
     private reduced: () => boolean,
     private onStatus: (s: StageStatus, progress: number) => void
   ) {
-    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'high-performance' });
+    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: false, powerPreference: 'high-performance' });
     this.renderer.toneMapping = THREE.NeutralToneMapping;
     this.renderer.toneMappingExposure = 1.08;
     this.renderer.autoClear = false;
@@ -112,6 +124,8 @@ export class Stage {
     this.backdrop = new Backdrop(reduced);
     const h1 = document.querySelector<HTMLElement>('.hero-title');
     if (h1) this.title = new Title(h1);
+    this.scene.add(this.backdrop.mesh, this.phones);
+    if (this.title) this.scene.add(this.title.mesh);
     if (!window.matchMedia('(prefers-reduced-transparency: reduce)').matches) this.glass = new GlassLayer(this.renderer, reduced);
     const pmrem = new THREE.PMREMGenerator(this.renderer);
     const room = new RoomEnvironment();
@@ -142,7 +156,6 @@ export class Stage {
     this.resize();
     void this.load();
     void this.start();
-    this.raf = requestAnimationFrame(this.tick);
   }
 
   /** Yazı tipi hazır olunca başlığı dokuya alıp canlı katmanı açar; o ana kadar sayfa CSS ile görünür. */
@@ -175,7 +188,7 @@ export class Stage {
     this.zoom.dispose();
     this.title?.dispose();
     this.glass?.dispose();
-    cancelAnimationFrame(this.raf);
+    this.buffer?.dispose();
     this.cleanups.forEach((f) => f());
     this.scene.traverse((o) => {
       const m = o as THREE.Mesh;
@@ -253,12 +266,12 @@ export class Stage {
       if (e.pointerType !== 'mouse') return;
       this.pointer.x = (e.clientX / window.innerWidth) * 2 - 1;
       this.pointer.y = (e.clientY / window.innerHeight) * 2 - 1;
+      this.wake(700);
     };
     window.addEventListener('pointermove', move, { passive: true });
     const vis = () => {
-      cancelAnimationFrame(this.raf);
       this.last = 0;
-      if (!document.hidden && !this.disposed) this.raf = requestAnimationFrame(this.tick);
+      this.frames = this.slow = 0;
     };
     document.addEventListener('visibilitychange', vis);
     this.cleanups.push(() => {
@@ -272,18 +285,18 @@ export class Stage {
   private resize() {
     const w = this.canvas.clientWidth || window.innerWidth;
     const h = this.canvas.clientHeight || window.innerHeight;
-    const max = window.innerWidth < 800 ? 2 : 1.75;
-    this.dpr = Math.min(window.devicePixelRatio || 1, max);
-    this.renderer.setPixelRatio(this.dpr);
     this.renderer.setSize(w, h, false);
     this.w = w;
     this.h = h;
+    this.sharpen();
     if (this.live) this.title?.build(this.dpr);
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
     this.tall = w / h < 0.9;
     this.now = null;
     this.measure();
+    this.wake(600);
+    if (this.drawn) void this.zoom.prepare(this.renderer, window.innerWidth, window.innerHeight);
   }
 
   private measure() {
@@ -353,7 +366,7 @@ export class Stage {
       if (this.disposed) return;
       this.units = COLORS.map((c, i) => this.build(gltf.scene, c, per[i * 2], per[i * 2 + 1], c.light ? light : dark));
       this.buildInternals();
-      this.units.forEach((u) => this.scene.add(u.root));
+      this.units.forEach((u) => this.phones.add(u.root));
       this.measure();
       this.place(0);
       this.screen.update(performance.now());
@@ -361,7 +374,9 @@ export class Stage {
       await this.renderer.compileAsync(this.scene, this.camera).catch(() => undefined);
       if (this.disposed) return;
       this.drawn = true;
+      this.readyAt = performance.now();
       this.onStatus('ready', 1);
+      window.setTimeout(() => !this.disposed && void this.zoom.prepare(this.renderer, window.innerWidth, window.innerHeight), 1200);
     } catch (e) {
       console.warn('3D model yüklenemedi', e);
       if (!this.disposed) this.onStatus('failed', 1);
@@ -401,6 +416,12 @@ export class Stage {
           });
           break;
       }
+      // Apple dosyasındaki pürüz haritası yakında lekeli duruyor; gerçek gövde gibi pürüzsüz mat metal
+      if (['aluminum', 'ccBase', 'ccGlass', 'glassCoat', 'flashGlass'].includes(m.name)) out.normalMap = null;
+      if (['aluminum', 'ccBase', 'ccGlass'].includes(m.name)) {
+        out.roughnessMap = out.metalnessMap = null;
+        out.roughness = 0.44;
+      }
       // scene.environment malzeme başına yoğunluğu yok sayar; harita bu yüzden doğrudan bağlanıyor
       out.envMap = this.env;
       if (m.name !== 'screen') out.envMapIntensity = c.id === 'silver' ? 0.72 : c.light ? 0.8 : 1.15;
@@ -419,6 +440,20 @@ export class Stage {
       mesh.frustumCulled = false;
       if ((mesh.material as THREE.Material).name === 'screen') mesh.geometry = screenGeometry(mesh.geometry);
     });
+
+    // önce yalnızca derinlik: üst üste binen parçaların görünmeyen pikselleri boyanmaz
+    const solid: THREE.Mesh[] = [];
+    model.traverse((o) => {
+      const mesh = o as THREE.Mesh;
+      if (mesh.isMesh && !Array.isArray(mesh.material) && !mesh.material.transparent) solid.push(mesh);
+    });
+    for (const mesh of solid) {
+      const pre = new THREE.Mesh(mesh.geometry, (mesh.material as THREE.Material).side === THREE.DoubleSide ? DEPTH_BOTH : DEPTH);
+      pre.renderOrder = -10;
+      pre.frustumCulled = false;
+      mesh.add(pre);
+      this.shells.push(pre);
+    }
 
     const get = (n: string) => model.getObjectByName(n);
     const lens = get('lensMain')?.position ?? new THREE.Vector3(0.1508, 0.2938, -0.04);
@@ -555,6 +590,7 @@ export class Stage {
   }
 
   private changeColor(id: ColorId) {
+    this.wake(1600);
     const p = this.now;
     if (!p || p.lineup > 0.35 || p.h > 2 || p.explode > 0.2 || this.reduced()) {
       this.swap = null;
@@ -565,35 +601,89 @@ export class Stage {
     }
   }
 
-  private tick = (t: number) => {
-    this.raf = requestAnimationFrame(this.tick);
-    const dt = this.last ? Math.min(0.05, (t - this.last) / 1000) : 0.016;
-    if (this.last) this.adapt(t - this.last);
+  /** Kısa süre tam hızda çizer; sonra sahne sakinse saniyede 30 kareye iner. */
+  private wake(ms: number) {
+    this.busyUntil = Math.max(this.busyUntil, performance.now() + ms);
+  }
+
+  /** Çözünürlük: ekranın kendi yoğunluğu, çok büyük ekranlarda piksel bütçesiyle. 1'in altına inmez. */
+  private sharpen() {
+    const touch = window.matchMedia('(pointer: coarse)').matches;
+    const own = Math.min(window.devicePixelRatio || 1, touch ? 2.5 : 2);
+    const budget = Math.sqrt((touch ? 2.6e6 : 5e6) / (this.w * this.h));
+    this.dpr = Math.max(Math.min(1, own), Math.min(own, budget) * this.quality);
+    this.renderer.setPixelRatio(this.dpr);
+    const { width, height } = this.canvas;
+    if (this.buffer?.width === width && this.buffer.height === height) return;
+    this.buffer?.dispose();
+    const rt = new THREE.WebGLRenderTarget(width, height, { samples: 4, colorSpace: THREE.SRGBColorSpace });
+    rt.texture.internalFormat = 'RGBA8';
+    // three, ton eşlemesini ve sRGB çıkışını yalnızca ekrana ya da bu işareti taşıyan hedefe uygular
+    (rt as THREE.WebGLRenderTarget & { isXRRenderTarget: boolean }).isXRRenderTarget = true;
+    this.buffer = rt;
+  }
+
+  /** Her ekran karesinde, sayfa kaydırıldıktan hemen sonra World tarafından çağrılır. */
+  frame(t: number) {
+    if (!this.live || !this.buffer || document.hidden) return;
+    const now = performance.now();
+    if (window.scrollY !== this.scrollAt) {
+      this.scrollAt = window.scrollY;
+      this.wake(450);
+    }
+    const s = this.spin;
+    const busy = now < this.busyUntil || scrub.held || !!this.glass?.moving || !!this.swap || s.drag || Math.abs(s.vel) > 0.05 || this.intro < 1;
+    if (!busy && t - this.last < 31) return;
+    const gap = t - this.last;
+    const dt = this.last ? Math.min(0.05, gap / 1000) : 0.016;
+    if (busy && this.wasBusy) this.adapt(gap, now);
+    this.wasBusy = busy;
     this.last = t;
-    if (!this.live) return;
+
     const gl = this.renderer;
     const { w, h } = this;
     const calm = this.reduced();
-    gl.setRenderTarget(null);
+    gl.setRenderTarget(this.buffer);
     gl.clear();
-    const phone = this.drawn && this.place(dt);
-    if (phone && this.screen.update(t)) this.screenTex.needsUpdate = true;
-    this.backdrop.render(gl, dt, w, h);
-    this.title?.render(gl, dt, w, h, colorById(getColor()).light, calm);
-    if (phone) gl.render(this.scene, this.camera);
-    this.zoom.render(gl, w, h);
-    this.glass?.render(dt, w, h);
-  };
+    const zoom = this.zoom.place(h);
+    const posed = this.drawn && this.place(dt);
+    if (zoom !== 'full') {
+      this.backdrop.update(dt, w, h);
+      this.title?.update(dt, w, h, colorById(getColor()).light, calm);
+      this.phones.visible = posed;
+      if (posed && this.screen.update(now)) this.screenTex.needsUpdate = true;
+      gl.render(this.scene, this.camera);
+    }
+    if (zoom !== 'none') this.zoom.render(gl, w, h, calm);
+    gl.setRenderTarget(null);
+    const nav = document.getElementById('zoom')?.getBoundingClientRect();
+    this.glass?.render(this.buffer.texture, dt, w, h, !!nav && nav.top < 40 && nav.bottom > 40);
+    if (!this.glass) this.blit(this.buffer.texture);
+  }
 
-  /** Kare süresi uzarsa çözünürlüğü kademeli düşürür. */
-  private adapt(ms: number) {
-    if (!this.drawn || ms > 400) return;
+  private plain: THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial> | null = null;
+  /** Saydamlık azaltılmışsa cam katmanı yoktur; kare doğrudan basılır. */
+  private blit(map: THREE.Texture) {
+    this.plain ??= new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({
+      depthTest: false,
+      uniforms: { map: { value: null } },
+      vertexShader: 'varying vec2 vUv; void main(){ vUv = position.xy * 0.5 + 0.5; gl_Position = vec4(position.xy, 0.0, 1.0); }',
+      fragmentShader: 'uniform sampler2D map; varying vec2 vUv; void main(){ gl_FragColor = texture2D(map, vUv); }',
+    }));
+    this.plain.frustumCulled = false;
+    this.plain.material.uniforms.map.value = map;
+    this.renderer.render(this.plain, this.camera);
+  }
+
+  /** Cihaz sürekli yetişemiyorsa çözünürlüğü bir kez hafifçe, gerekirse bir kez daha düşürür. */
+  private adapt(ms: number, now: number) {
+    if (now - this.readyAt < 2500 || ms > 250) return;
     this.frames++;
-    if (ms > 26) this.slow++;
-    if (this.frames < 90) return;
-    if (this.slow > 54 && this.dpr > 0.8) {
-      this.dpr = Math.max(0.8, this.dpr * 0.8);
-      this.renderer.setPixelRatio(this.dpr);
+    if (ms > 25) this.slow++;
+    if (this.frames < 80) return;
+    if (this.slow > 48 && this.quality > 0.7) {
+      this.quality = this.quality > 0.9 ? 0.82 : 0.68;
+      this.sharpen();
     }
     this.frames = 0;
     this.slow = 0;
@@ -614,6 +704,8 @@ export class Stage {
 
     // imleç ve sürükleme
     const ptr = this.pointer;
+    const close = p.h > 1.6 && p.explode < 0.05;
+    if (this.shells[0]?.visible !== close) this.shells.forEach((m) => (m.visible = close));
     ptr.sx = lerp(ptr.sx, ptr.x, 1 - Math.exp(-5 * dt));
     ptr.sy = lerp(ptr.sy, ptr.y, 1 - Math.exp(-5 * dt));
     const s = this.spin;

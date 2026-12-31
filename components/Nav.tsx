@@ -76,7 +76,7 @@ export default function Nav() {
 
   return (
     <header className="nav">
-      <Glass as="nav" kind="bar" over className="nav-bar" aria-label="Ana menü">
+      <Glass as="nav" kind="bar" className="nav-bar" aria-label="Ana menü">
         <a
           href="#giris"
           className="nav-mark"
@@ -90,7 +90,7 @@ export default function Nav() {
         >
           18 Pro Max
         </a>
-        <ul className="nav-links" ref={list}>
+        <ul className="nav-links" ref={list} data-scrub="x">
           <span ref={bubble} className="nav-bubble" aria-hidden="true" />
           {NAV.map((n) => (
             <li key={n.id} data-id={n.id}>
@@ -101,12 +101,12 @@ export default function Nav() {
           ))}
         </ul>
         <Swatches small />
-        <button ref={toggle} type="button" className="nav-toggle" aria-expanded={open} aria-controls="nav-sheet" aria-label={open ? 'Menüyü kapat' : 'Menüyü aç'} onClick={() => setOpen((v) => !v)}>
+        <button ref={toggle} type="button" className="nav-toggle" data-hold-opens="nav-sheet" aria-expanded={open} aria-controls="nav-sheet" aria-label={open ? 'Menüyü kapat' : 'Menüyü aç'} onClick={() => setOpen((v) => !v)}>
           {open ? <X size={20} /> : <Menu size={20} />}
         </button>
       </Glass>
       {open && (
-        <Glass over className="nav-sheet" id="nav-sheet">
+        <Glass over className="nav-sheet" id="nav-sheet" data-scrub="y">
           {NAV.map((n) => (
             <a key={n.id} href={`#${n.id}`} aria-current={active === n.id ? 'location' : undefined} onClick={(e) => go(e, n.id)}>
               {n.label}

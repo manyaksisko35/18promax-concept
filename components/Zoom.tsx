@@ -4,10 +4,8 @@ import { useRef, useState } from 'react';
 import Glass from './Glass';
 import ZoomScene from './ZoomScene';
 import { LENSES } from '@/lib/data';
+import { zoomBox, zoomState } from '@/lib/view';
 import { scrollToProgress, smooth, useProgress } from '@/lib/scroll';
-
-const W = 1600;
-const H = 900;
 
 function zoomAt(p: number) {
   const s = Math.min(3.999, p * 4);
@@ -23,9 +21,8 @@ export default function Zoom() {
 
   useProgress(sec, (p) => {
     const z = zoomAt(p);
-    const w = W / z;
-    const h = H / z;
-    svg.current?.setAttribute('viewBox', `${-w / 2} ${-h * 0.44} ${w} ${h}`);
+    zoomState.z = z;
+    if (!zoomState.ready) svg.current?.setAttribute('viewBox', zoomBox(z).join(' '));
     if (read.current) read.current.textContent = `${z.toFixed(z < 10 ? 1 : 0).replace('.', ',')}x`;
     setLens(Math.round(p * 4));
   });
@@ -40,7 +37,7 @@ export default function Zoom() {
           <p>{lens < 4 ? 'Kulenin penceresine doğru kaydır.' : 'Penceredeki de seni izliyormuş.'}</p>
         </header>
         <div className="zoom-foot">
-          <Glass kind="bar" over className="zoom-card">
+          <Glass kind="bar" className="zoom-card">
             <div className="zoom-read">
               <span ref={read} className="zoom-x">0,5x</span>
               <dl>
@@ -49,7 +46,7 @@ export default function Zoom() {
                 <div><dt>Diyafram</dt><dd>{now.ap}</dd></div>
               </dl>
             </div>
-            <div className="segs" role="group" aria-label="Yakınlaştırma" style={{ '--i': lens, '--n': 5 } as React.CSSProperties}>
+            <div className="segs" data-scrub="x" role="group" aria-label="Yakınlaştırma" style={{ '--i': lens, '--n': 5 } as React.CSSProperties}>
               {LENSES.map((l, i) => (
                 <button key={l.zoom} type="button" aria-pressed={i === lens} aria-label={`${l.label} kat`} onClick={() => scrollToProgress(sec.current, i / 4)}>
                   {l.label}x
