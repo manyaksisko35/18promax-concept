@@ -68,6 +68,11 @@ const depthOnly = (side: THREE.Side) => new THREE.MeshBasicMaterial({ colorWrite
 const DEPTH = depthOnly(THREE.FrontSide);
 const DEPTH_BOTH = depthOnly(THREE.DoubleSide);
 
+/** Ekran dokusu sRGB değerler taşır; ışığa eklenmeden önce doğrusala çevrilir. */
+const decodeScreen = (s: { fragmentShader: string }) => {
+  s.fragmentShader = s.fragmentShader.replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance *= sRGBTransferEOTF(texture2D(emissiveMap, vEmissiveMapUv)).rgb;');
+};
+
 export type StageStatus = 'loading' | 'ready' | 'failed';
 
 export class Stage {
@@ -83,7 +88,7 @@ export class Stage {
   /** Arka camın saydam kaplaması: yakın çekimde telefonda çizilmez. */
   private coats: THREE.Material[] = [];
   private internals = new THREE.Group();
-  private screenTex: THREE.CanvasTexture;
+  private screenTex: THREE.Texture<HTMLCanvasElement | ImageBitmap | null>;
   private active: ColorId = getColor();
   private swap: { from: ColorId; to: ColorId; t: number } | null = null;
   private keys: { y: number; pose: Pose }[] = [];
@@ -156,8 +161,8 @@ export class Stage {
     rim.position.set(4, 2.4, -2);
     this.scene.add(key, rim);
 
-    this.screenTex = new THREE.CanvasTexture(this.screen.canvas);
-    this.screenTex.colorSpace = THREE.SRGBColorSpace;
+    // renk uzayı bilerek işaretsiz: sRGB dokuya hızlı GPU kopyası yapılamıyor, dönüşüm gölgelendiricide (decodeScreen)
+    this.screenTex = new THREE.Texture<HTMLCanvasElement | ImageBitmap | null>(null);
     this.screenTex.flipY = false;
     this.screenTex.anisotropy = 8;
 
@@ -206,6 +211,7 @@ export class Stage {
       m.geometry.dispose();
       (Array.isArray(m.material) ? m.material : [m.material]).forEach((x) => x.dispose());
     });
+    if (this.screenTex.image instanceof ImageBitmap) this.screenTex.image.close();
     this.screenTex.dispose();
     this.env.dispose();
     this.renderer.dispose();
@@ -391,10 +397,11 @@ export class Stage {
       this.units.forEach((u) => this.phones.add(u.root));
       this.measure();
       this.place(0);
-      this.screen.update(performance.now());
+      this.paintScreen(performance.now());
       this.units.forEach((u) => (u.root.visible = true));
       await this.renderer.compileAsync(this.scene, this.camera).catch(() => undefined);
       if (this.disposed) return;
+      this.warm();
       this.drawn = true;
       this.readyAt = performance.now();
       this.onStatus('ready', 1);
@@ -403,6 +410,28 @@ export class Stage {
       console.warn('3D model yüklenemedi', e);
       if (!this.disposed) this.onStatus('failed', 1);
     }
+  }
+
+  /**
+   * Yükleme çizgisi ekrandayken her parça bir kez çizilir. Yoksa diğer renklerin dokuları ve iç parçalar
+   * ilk göründükleri anda, yani kaydırmanın ortasında GPU'ya yüklenip kareyi 30-50 ms tutuyordu.
+   */
+  private warm() {
+    if (!this.buffer) return;
+    const shown = new Map<THREE.Object3D, [boolean, boolean]>();
+    this.phones.traverse((o) => {
+      shown.set(o, [o.visible, o.frustumCulled]);
+      o.visible = true;
+      o.frustumCulled = false;
+    });
+    this.renderer.setRenderTarget(this.buffer);
+    this.renderer.render(this.scene, this.camera);
+    this.renderer.setRenderTarget(null);
+    shown.forEach(([visible, culled], o) => {
+      o.visible = visible;
+      o.frustumCulled = culled;
+    });
+    this.painted = '';
   }
 
   private build(src: THREE.Object3D, c: PhoneColor, back: THREE.Texture, band: THREE.Texture, flash: THREE.Texture): Unit {
@@ -436,6 +465,7 @@ export class Stage {
             name: 'screen', color: 0x000000, emissive: 0xffffff, emissiveMap: this.screenTex,
             roughness: 0.4, clearcoat: 0.25, clearcoatRoughness: 0.08, envMapIntensity: 0.05,
           });
+          out.onBeforeCompile = decodeScreen;
           break;
       }
       // Apple dosyasındaki pürüz haritası yakında lekeli duruyor; gerçek gövde gibi pürüzsüz mat metal
@@ -671,9 +701,14 @@ export class Stage {
     const s = this.spin;
     const calm0 = this.reduced();
     const busy = now < this.busyUntil || scrub.held || !!this.glass?.moving || !!this.swap || s.drag || Math.abs(s.vel) > 0.05 || (!calm0 && !this.touch && (this.now?.sway ?? 0) > 0.05 && window.scrollY < this.h) || this.intro < 1;
-    // telefon sahnede değilken zeminde yalnızca ağır bir ışık gezer; kaydırırken bile sık çizmeye gerek yok
+    // telefon sahnede değilken ve sayfa dururken zeminde yalnızca ağır bir ışık gezer. Kaydırırken her kare
+    // çizilir: yoksa üst camdaki kırılma ve ışık, akan sayfanın gerisinde kesik kesik kalır
     const still = !!this.now && Math.abs(this.now.y) > 1.3 && !this.zoom.near && !this.glass?.moving && !scrub.held;
-    if (still ? t - this.last < (this.touch ? 62 : 31) : !busy && t - this.last < 31) return;
+    if (!busy && t - this.last < (still && this.touch ? 62 : 31)) return;
+    if (this.retune && !busy) {
+      this.retune = false;
+      this.sharpen();
+    }
     const gap = t - this.last;
     const dt = this.last ? Math.min(0.05, gap / 1000) : 0.016;
     if (busy && !still && this.wasBusy) this.adapt(gap, now);
@@ -689,10 +724,7 @@ export class Stage {
     this.backdrop.update(dt, w, h, [(0.5 + (at?.x ?? 0)) * w, (0.5 - (at ? at.y - at.ay * at.h : 0)) * this.page], calm);
     this.chrome?.update(dt, w, h, calm, this.pointer.sx, this.word ? fadeOf(this.word) : 1);
     this.phones.visible = posed;
-    if (posed && this.screen.update(now)) {
-      this.screenTex.needsUpdate = true;
-      this.stamp++;
-    }
+    if (posed && this.facing()) this.paintScreen(now);
     // değişmeyen sahne yeniden çizilmez; saklanan kare kullanılır
     const key = posed || zoom !== 'none' || this.chrome?.mesh.visible ? this.signature(zoom !== 'none') : '-';
     const look = `${key}|${this.backdrop.key}|${this.buffer.width}`;
@@ -727,6 +759,8 @@ export class Stage {
   }
 
   private sum = 0;
+  /** Yeni çözünürlük sayfa durunca uygulanır: tuvali kaydırırken yeniden ayırmak 70-100 ms'lik bir takılma yapıyordu. */
+  private retune = false;
   /** Son düşürmeden önceki ortalama kare süresi; düşürmek işe yaramadıysa karar geri alınır. */
   private before = 0;
   private fixed = false;
@@ -735,7 +769,7 @@ export class Stage {
    * sabitler; orada düşürmek hızlandırmaz, yalnızca görüntüyü bozar. Bu yüzden sonuç ölçülür.
    */
   private adapt(ms: number, now: number) {
-    if (this.fixed || now - this.readyAt < 2500 || ms > 250) return;
+    if (this.fixed || this.retune || now - this.readyAt < 2500 || ms > 250) return;
     this.frames++;
     this.sum += ms;
     if (ms > 25) this.slow++;
@@ -746,7 +780,7 @@ export class Stage {
     if (this.before && mean > this.before * 0.9) {
       this.quality = Math.min(1, this.quality > 0.8 ? 1 : 0.82);
       this.fixed = true;
-      this.sharpen();
+      this.retune = true;
       return;
     }
     this.before = 0;
@@ -757,7 +791,26 @@ export class Stage {
     }
     this.before = mean;
     this.quality = this.quality > 0.9 ? 0.82 : 0.68;
-    this.sharpen();
+    this.retune = true;
+  }
+
+  private paintScreen(now: number) {
+    if (!this.screen.update(now)) return;
+    const old = this.screenTex.image;
+    this.screenTex.image = this.screen.grab();
+    this.screenTex.needsUpdate = true;
+    if (old instanceof ImageBitmap) old.close();
+    this.stamp++;
+  }
+
+  private toCam = new THREE.Vector3();
+  private front = new THREE.Vector3();
+  /** Ekran kameraya bakıyor mu; arkası dönükken ekranı çizip GPU'ya yüklemeye gerek yok. */
+  private facing() {
+    const root = this.units.find((u) => u.color.id === this.active)?.root;
+    if (!root) return false;
+    this.toCam.copy(this.camera.position).sub(root.position).normalize();
+    return this.front.set(0, 0, 1).applyEuler(root.rotation).dot(this.toCam) > -0.15;
   }
 
   private place(dt: number): boolean {

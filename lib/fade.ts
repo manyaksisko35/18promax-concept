@@ -7,8 +7,11 @@ import { pageHeight } from './scroll';
  */
 export const LEAD = 0.5;
 
-type Pin = { pin: HTMLElement; first: boolean; start: number; end: number; v: number };
+/** in, out: belirmenin başladığı ve solmanın bittiği yer, bölüm sınırından ekran boyu cinsinden uzaklık. */
+type Pin = { pin: HTMLElement; first: boolean; start: number; end: number; in: number; out: number; v: number; shown: number };
 let pins: Pin[] = [];
+/** Akan kartların yanında içerikler üst üste binmesin diye pay geniş, iki yapışkan bölüm arasında dar. */
+const FLOW = '.flow, .highlights';
 const values = new WeakMap<Element, number>();
 const ramp = (x: number) => {
   const t = Math.min(1, Math.max(0, x));
@@ -20,23 +23,36 @@ export function measurePins() {
   pins = [...document.querySelectorAll<HTMLElement>('.pin')].map((pin, i) => {
     const sec = pin.parentElement!;
     const start = sec.getBoundingClientRect().top + window.scrollY;
-    return { pin, first: i === 0, start, end: start + sec.offsetHeight - vh, v: pins[i]?.v ?? -1 };
+    const near = (el: Element | null) => !!el?.matches(FLOW);
+    return {
+      pin, first: i === 0, start, end: start + sec.offsetHeight - vh,
+      in: near(sec.previousElementSibling) ? 0.16 : 0.05, out: near(sec.nextElementSibling) ? 0.22 : 0.08,
+      v: pins[i]?.v ?? -1, shown: pins[i]?.shown ?? -1,
+    };
   });
 }
 
-export function updatePins() {
+/** dt: saniye; 0 ise geçiş beklemeden yerine oturur. */
+export function updatePins(dt = 0) {
   const y = window.scrollY;
   const vh = pageHeight();
+  const k = dt ? 1 - Math.exp(-14 * dt) : 1;
   for (const p of pins) {
-    const a = p.first ? 1 : ramp((y - p.start - vh * 0.16) / (vh * 0.26));
-    const b = 1 - ramp((y - p.end + vh * 0.48) / (vh * 0.26));
-    const v = Math.round(Math.min(a, b) * 200) / 200;
-    if (v === p.v) continue;
+    const from = (y - p.start) / vh;
+    const left = (p.end - y) / vh;
+    const goal = Math.min(p.first ? 1 : ramp((from - p.in) / 0.3), ramp((left - p.out) / 0.3));
+    // hızlı kaydırınca içerik bir anda yok olmaz; ama bölüm yapışkanlıktan çıkmadan mutlaka kaybolur
+    const limit = Math.min(p.first ? 1 : from / p.in, left / p.out, 1);
+    let v = p.v < 0 || Math.abs(goal - p.v) < 0.006 ? goal : p.v + (goal - p.v) * k;
+    v = Math.max(0, Math.min(v, limit));
     p.v = v;
-    values.set(p.pin, v);
-    p.pin.style.opacity = String(v);
-    p.pin.style.visibility = v < 0.01 ? 'hidden' : 'visible';
-    p.pin.style.pointerEvents = v < 0.6 ? 'none' : '';
+    const shown = Math.round(v * 200) / 200;
+    if (shown === p.shown) continue;
+    p.shown = shown;
+    values.set(p.pin, shown);
+    p.pin.style.opacity = String(shown);
+    p.pin.style.visibility = shown < 0.01 ? 'hidden' : 'visible';
+    p.pin.style.pointerEvents = shown < 0.6 ? 'none' : '';
   }
 }
 

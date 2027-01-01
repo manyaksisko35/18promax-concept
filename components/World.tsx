@@ -46,10 +46,12 @@ export default function World() {
     let raf = 0;
     const lenis = new Lenis({ lerp: reduced() ? 1 : 0.14, anchors: false });
     setLenis(lenis);
+    let past = 0;
     const tick = (t: number) => {
       raf = requestAnimationFrame(tick);
       lenis.raf(t); // önce sayfa kayar, sonra sahne aynı karede çizilir
-      updatePins();
+      updatePins(past && !reduced() ? Math.min(0.05, (t - past) / 1000) : 0);
+      past = t;
       stage?.frame(t);
     };
     raf = requestAnimationFrame(tick);
