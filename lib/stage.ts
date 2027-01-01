@@ -5,7 +5,7 @@ import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment
 import { COLORS, colorById, getColor, subscribeColor, type ColorId, type PhoneColor } from './color';
 import { KEYS, type Pose } from './choreo';
 import { PhoneScreen, type ScreenState } from './screen';
-import { clamp01, lerp, smooth } from './scroll';
+import { clamp01, lerp, pageHeight, smooth } from './scroll';
 import { Backdrop } from './backdrop';
 import { GlassLayer } from './glass';
 import { Chrome } from './chrome';
@@ -105,7 +105,10 @@ export class Stage {
   private touch = window.matchMedia('(pointer: coarse)').matches;
   private intro = 0;
   private w = 1;
+  /** Tuvalin boyu (adres çubuğu kapalıyken tam ekran). */
   private h = 1;
+  /** Görünen sayfanın boyu; pozlar buna oranlıdır. Telefonda tuvalden kısadır. */
+  private page = 1;
   private backdrop: Backdrop;
   private zoom = new ZoomView();
   private chrome: Chrome | null = null;
@@ -286,6 +289,11 @@ export class Stage {
   private resize() {
     const w = this.canvas.clientWidth || window.innerWidth;
     const h = this.canvas.clientHeight || window.innerHeight;
+    // adres çubuğu açılıp kapanınca boyut olayı gelir ama tuval değişmez: sahneyi baştan kurma
+    if (this.live && w === this.w && h === this.h) {
+      if (pageHeight() !== this.page) this.measure();
+      return;
+    }
     this.renderer.setSize(w, h, false);
     this.w = w;
     this.h = h;
@@ -301,7 +309,7 @@ export class Stage {
   }
 
   private measure() {
-    const vh = window.innerHeight;
+    const vh = (this.page = pageHeight());
     this.keys = KEYS.flatMap((k) => {
       const el = document.getElementById(k.id);
       if (!el) return [];
@@ -665,7 +673,7 @@ export class Stage {
     const zoom = this.zoom.place(h);
     const posed = this.drawn && this.place(dt);
     const at = this.now;
-    this.backdrop.update(dt, w, h, [(0.5 + (at?.x ?? 0)) * w, (0.5 - (at ? at.y - at.ay * at.h : 0)) * h], calm);
+    this.backdrop.update(dt, w, h, [(0.5 + (at?.x ?? 0)) * w, (0.5 - (at ? at.y - at.ay * at.h : 0)) * this.page], calm);
     this.chrome?.update(dt, w, h, calm, this.pointer.sx);
     this.phones.visible = posed;
     if (posed && this.screen.update(now)) {
@@ -785,8 +793,11 @@ export class Stage {
     const sway = calm ? 0 : Math.sin(time * 0.55) * 0.1 * p.sway;
     const bob = calm || this.touch ? 0 : Math.sin(time * 0.9) * 0.006 * p.tilt;
     const viewW = VIEW_H * this.camera.aspect;
+    // sayfa oranlarını tuvale çevir: birim yükseklik ve sayfa ortasının tuvaldeki yeri
+    const unit = VIEW_H * (this.page / this.h);
+    const lift = (VIEW_H - unit) / 2;
     // dar ekranda telefonlar iskambil gibi üst üste biner, seçili olan öne çıkar
-    const size = p.h * VIEW_H;
+    const size = p.h * unit;
     const gap = Math.min(0.58, (viewW * 0.9 - 0.52 * size) / (3 * size));
     const front = this.units.findIndex((u) => u.color.id === this.active);
 
@@ -798,16 +809,16 @@ export class Stage {
       u.root.visible = show;
       if (!show) return;
       const pop = on ? 0.09 * row : 0;
-      const h = p.h * VIEW_H * (1 + pop) * (on ? 1 : 0.7 + 0.3 * row);
+      const h = p.h * unit * (1 + pop) * (on ? 1 : 0.7 + 0.3 * row);
       const rx = p.rx + (this.tall ? 0 : sway) + (calm ? 0 : ptr.sy * 0.07 * p.tilt);
       const ry = p.ry + (this.tall ? sway : 0) + (calm ? 0 : ptr.sx * 0.12 * p.tilt) + s.yaw * (1 - row) + extra - rise * 1.6;
       u.root.rotation.set(rx, ry, p.rz);
       u.root.scale.setScalar(h);
-      const slot = (i - (this.units.length - 1) / 2) * gap * p.h * VIEW_H * row;
+      const slot = (i - (this.units.length - 1) / 2) * gap * p.h * unit * row;
       const a = new THREE.Vector3(p.ax * h, p.ay * h, 0).applyEuler(u.root.rotation);
       u.root.position.set(
         p.x * viewW + slot - a.x,
-        (p.y + bob + pop * 0.12 - rise * 1.1) * VIEW_H - a.y,
+        (p.y + bob + pop * 0.12 - rise * 1.1) * unit + lift - a.y,
         -a.z + (on ? 0.22 * row : -0.25 * (1 - row) - Math.abs(i - front) * 0.11 * size * row)
       );
       if (!on) return;

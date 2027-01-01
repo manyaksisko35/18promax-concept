@@ -82,7 +82,10 @@ void main() {
   c = mix(c * 0.86, c * 0.35 + beam * 0.92, clamp(max(beam.r, max(beam.g, beam.b)), 0.0, 1.0));
 
   // pah ve ince ışık çizgisi
-  vec2 g = vec2(dFdx(d), -dFdy(d));
+  vec2 e = 2.4 / size;
+  vec2 g = vec2(
+    texture2D(map, vUv + vec2(e.x, 0.0)).r - texture2D(map, vUv - vec2(e.x, 0.0)).r,
+    texture2D(map, vUv + vec2(0.0, e.y)).r - texture2D(map, vUv - vec2(0.0, e.y)).r);
   vec2 n = length(g) > 1e-4 ? normalize(g) : vec2(0.0);
   float edge = smoothstep(9.0, 0.0, d);
   c += edge * dot(n, vec2(0.5, 0.86)) * 0.28;

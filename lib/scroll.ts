@@ -8,6 +8,25 @@ export const smooth = (v: number) => {
 };
 export const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 
+let svh = 0;
+let svhFor = '';
+/**
+ * Yapışkan bölümlerin gerçek boyu (100svh). window.innerHeight kullanılmaz: telefonda adres çubuğu
+ * açılıp kapandıkça değişir ve telefonla sayfa birbirinden kayar.
+ */
+export function pageHeight() {
+  const key = `${window.innerWidth}|${window.screen.height}|${window.matchMedia('(pointer: coarse)').matches ? '' : window.innerHeight}`;
+  if (key !== svhFor || !svh) {
+    const probe = document.createElement('div');
+    probe.style.cssText = 'position:absolute;visibility:hidden;width:0;height:100vh;height:100svh';
+    document.body.append(probe);
+    svh = probe.offsetHeight || window.innerHeight;
+    probe.remove();
+    svhFor = key;
+  }
+  return svh;
+}
+
 let lenis: Lenis | null = null;
 export const setLenis = (l: Lenis | null) => {
   lenis = l;
@@ -17,7 +36,7 @@ const pageTop = (el: Element) => el.getBoundingClientRect().top + window.scrollY
 
 export function scrollToY(y: number) {
   const dist = Math.abs(y - window.scrollY);
-  const duration = Math.min(2.4, 0.8 + dist / (window.innerHeight * 7));
+  const duration = Math.min(2.4, 0.8 + dist / (pageHeight() * 7));
   if (lenis) lenis.scrollTo(y, { duration });
   else window.scrollTo({ top: y });
 }
@@ -26,12 +45,12 @@ export function scrollToId(id: string) {
   const el = document.getElementById(id);
   if (!el) return;
   const enter = Number(el.dataset.enter ?? 0);
-  scrollToY(pageTop(el) + enter * Math.max(0, el.offsetHeight - window.innerHeight));
+  scrollToY(pageTop(el) + enter * Math.max(0, el.offsetHeight - pageHeight()));
 }
 
 /** Yapışkan bir bölümün p (0..1) noktasına kaydırır. */
 export function scrollToProgress(el: HTMLElement | null, p: number) {
-  if (el) scrollToY(pageTop(el) + p * Math.max(1, el.offsetHeight - window.innerHeight));
+  if (el) scrollToY(pageTop(el) + p * Math.max(1, el.offsetHeight - pageHeight()));
 }
 
 /* Tur: sayfayı baştan sona sabit hızla gezdirir. */
@@ -57,7 +76,7 @@ export function startTour() {
   const end = document.getElementById('gecis');
   if (!end) return;
   const to = pageTop(end);
-  const left = Math.max(0, to - window.scrollY) / window.innerHeight;
+  const left = Math.max(0, to - window.scrollY) / pageHeight();
   setTouring(true);
   lenis.scrollTo(to, { duration: Math.max(4, left * 3.1), easing: (t) => t, onComplete: () => setTouring(false) });
 }
@@ -83,7 +102,7 @@ export function useProgress(ref: RefObject<HTMLElement | null>, cb: (p: number) 
       raf = 0;
       const el = ref.current;
       if (!el) return;
-      const p = clamp01(-el.getBoundingClientRect().top / Math.max(1, el.offsetHeight - window.innerHeight));
+      const p = clamp01(-el.getBoundingClientRect().top / Math.max(1, el.offsetHeight - pageHeight()));
       if (p === last) return;
       last = p;
       fn.current(p);
