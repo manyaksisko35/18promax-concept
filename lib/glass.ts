@@ -267,6 +267,9 @@ export class GlassLayer {
       const r = g.node.getBoundingClientRect();
       if (r.width >= 8 && r.bottom > -PAD && r.top < h + PAD) list.push({ g, r, f });
     }
+    // üst çubuk ve menü en son çizilir: altlarından geçen kartlar camlarını kesmez
+    const top = (x: { g: GlassEntry }) => (x.g.node.closest('.nav') ? 1 : 0);
+    list.sort((p, q) => top(p) - top(q));
     this.bands = [];
     for (const { r } of [...list].sort((p, q) => p.r.top - q.r.top)) {
       const last = this.bands[this.bands.length - 1];
@@ -323,7 +326,11 @@ export class GlassLayer {
     if (cv.width !== pw || cv.height !== ph) {
       cv.width = pw;
       cv.height = ph;
-      if (cv === this.edge) cv.style.height = `${h}px`;
+      if (cv === this.edge) {
+        // sahne tuvali kaydırma çubuğunun altına da uzanır; şerit aynı ende olmazsa camlar yazılardan kayar
+        cv.style.width = `${w}px`;
+        cv.style.height = `${h}px`;
+      }
     }
     const ctx = cv.getContext('2d', { alpha: false });
     ctx?.drawImage(this.gl.domElement, Math.round(x * k), Math.round(y * k), pw, ph, 0, 0, pw, ph);
