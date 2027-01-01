@@ -45,7 +45,7 @@ const ROW: Fit = { top: '.head-c', bottom: '.design-foot', slack: 1.2 };
 const ABOVE: Fit = { bottom: '.copy', slack: 1.3, tallOnly: true };
 
 export const KEYS: Key[] = [
-  { id: 'giris', at: 0, on: '.hero-word', ...same({ h: 0.9, rx: 1.24, ry: PI, rz: PI / 2, tilt: 0.4, sway: 1 }, { rx: 0.05, ry: PI - 1.22, rz: 0 }) },
+  { id: 'giris', at: 0, on: '.hero-word', ...same({ h: 0.9, rx: 1.4, ry: PI, rz: PI / 2, tilt: 0.3, sway: 1 }, { rx: 0.03, ry: PI + 1.34, rz: 0 }) },
   { id: 'one-cikan', at: 0, off: -0.5, ...same({ y: 1.5, h: 0.8, rx: 0.5, ry: PI, rz: PI / 2 }, { rx: 0.1, ry: PI - 0.3, rz: 0, h: 0.5 }) },
   { id: 'tasarim', at: 0, off: -0.95, ...same({ y: -1.4, h: 0.7, ry: PI * 0.3 }, { h: 0.45 }) },
   { id: 'tasarim', at: 0, off: -0.35, ...same({ x: 0, y: -0.02, h: 0.78, rx: 0.04, ry: PI * 0.55 }, { h: 0.5, y: 0.02 }) },

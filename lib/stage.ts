@@ -163,7 +163,6 @@ export class Stage {
 
   /** Yazı tipi hazır olunca başlığı dokuya alıp canlı katmanı açar; o ana kadar sayfa CSS ile görünür. */
   private async start() {
-    await document.fonts.load('900 expanded 60px "Mona Sans Variable"', 'MAX').catch(() => undefined);
     await document.fonts.ready;
     if (this.disposed) return;
     const root = document.documentElement;
@@ -783,7 +782,7 @@ export class Stage {
     this.apertureNow = lerp(this.apertureNow, this.aperture, calm ? 1 : 1 - Math.exp(-10 * dt));
     const theta = (bladeAngle(this.apertureNow) * Math.PI) / 180;
     const time = performance.now() / 1000;
-    const sway = calm ? 0 : Math.sin(time * 0.55) * 0.15 * p.sway;
+    const sway = calm ? 0 : Math.sin(time * 0.55) * 0.1 * p.sway;
     const bob = calm || this.touch ? 0 : Math.sin(time * 0.9) * 0.006 * p.tilt;
     const viewW = VIEW_H * this.camera.aspect;
     // dar ekranda telefonlar iskambil gibi üst üste biner, seçili olan öne çıkar

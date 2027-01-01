@@ -1,5 +1,4 @@
 import '@fontsource-variable/inter/opsz.css';
-import '@fontsource-variable/mona-sans/wdth.css';
 import './globals.css';
 import type { Metadata, Viewport } from 'next';
 

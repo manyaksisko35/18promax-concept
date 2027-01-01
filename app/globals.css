@@ -172,7 +172,7 @@ main { position: relative; overflow-x: clip; }
 
 /* Giriş */
 .hero { position: relative; z-index: 3; height: 112vh; height: 112svh; touch-action: pan-y; }
-.hero-word { position: absolute; left: 50%; top: 15svh; width: min(74vw, 122svh); height: min(25vw, 41svh); translate: -50% 0; color: transparent; overflow: hidden; user-select: none; }
+.hero-word { position: absolute; left: 50%; top: 15svh; width: min(74vw, 120svh); height: min(23vw, 37svh); translate: -50% 0; color: transparent; overflow: hidden; user-select: none; }
 .hero-title { position: absolute; left: var(--gut); top: calc(100svh - max(44px, env(safe-area-inset-bottom))); translate: 0 -100%; display: grid; gap: 4px; }
 .hero-title span { font-size: clamp(1.25rem, 1rem + 1vw, 1.75rem); letter-spacing: -0.022em; }
 .hero-title strong { font-size: clamp(2.6rem, 1.4rem + 4.4vw, 5.4rem); font-weight: 600; letter-spacing: var(--tight); }
@@ -322,7 +322,7 @@ tbody td { font-weight: 560; }
   .hero-title { left: 20px; right: 20px; top: 92px; translate: 0 0; justify-items: center; text-align: center; gap: 2px; }
   .hero-title span { font-size: clamp(1.35rem, 5.8vw, 2.2rem); }
   .hero-title strong { font-size: clamp(2.3rem, 10vw, 4.4rem); }
-  .hero-word { top: calc(92px + clamp(108px, 27vw, 190px) + 2svh); width: min(66vw, 42svh); height: 53svh; }
+  .hero-word { top: calc(92px + clamp(108px, 27vw, 190px) + 2svh); width: min(64vw, 30svh); height: 54svh; }
   .hero-cta { left: 0; right: 0; justify-content: center; top: calc(100svh - 24px); }
   .highlights { --card: calc(100vw - 48px); }
   .highlights h2 { padding-left: 24px; padding-right: 24px; }

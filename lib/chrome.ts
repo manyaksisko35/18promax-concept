@@ -5,7 +5,52 @@ import * as THREE from 'three';
  * ve üstünde gezen ışık bu haritadan GPU'da hesaplanır. Telefon önlerinden geçer.
  */
 const PAD = 56;
-const WORD = 'MAX';
+const FAR = THREE.DataUtils.toHalfFloat(-PAD);
+
+/**
+ * M, A ve X: geniş bloklar, yuvarlak omuzlar ve ince yarıklar. Yazı tipi değil, bu sayfa için çizildi;
+ * kutu hangi orana gelirse gelsin köşeler ve yarıklar aynı kalır.
+ */
+const LETTERS: ((w: number, h: number) => Path2D)[] = [
+  (w, h) => {
+    const p = new Path2D();
+    const m = Math.min(w, h);
+    const r = m * 0.2;
+    // dış gövde: yuvarlak omuzlar, ortada derin bir V
+    p.moveTo(0, h);
+    p.lineTo(0, 0);
+    p.lineTo(w * 0.3, 0);
+    p.lineTo(w * 0.5, h * 0.42);
+    p.lineTo(w * 0.7, 0);
+    p.arcTo(w, 0, w, r, r);
+    p.lineTo(w, h);
+    p.closePath();
+    // V'nin iki yanından alta inen yarıklar
+    const slit = m * 0.085;
+    for (const at of [0.275, 0.725]) p.roundRect(w * at - slit / 2, h * 0.4, slit, h, slit * 0.45);
+    return p;
+  },
+  (w, h) => {
+    const p = new Path2D();
+    const m = Math.min(w, h);
+    const r = m * 0.24;
+    p.moveTo(0, h);
+    p.arcTo(w * 0.17, 0, w * 0.5, 0, r);
+    p.arcTo(w * 0.83, 0, w, h, r);
+    p.lineTo(w, h);
+    p.closePath();
+    p.roundRect(w * 0.31, h * 0.37, w * 0.38, m * 0.085, m * 0.038);
+    p.roundRect(w * 0.285, h * 0.74, w * 0.43, h, m * 0.05);
+    return p;
+  },
+  (w, h) => {
+    const p = new Path2D();
+    const pts = [[0, 0], [0.345, 0], [0.5, 0.265], [0.655, 0], [1, 0], [0.735, 0.5], [1, 1], [0.655, 1], [0.5, 0.735], [0.345, 1], [0, 1], [0.265, 0.5]];
+    pts.forEach(([a, b], i) => p[i ? 'lineTo' : 'moveTo'](a * w, b * h));
+    p.closePath();
+    return p;
+  },
+];
 
 const FRAG = /* glsl */ `
 precision highp float;
@@ -133,28 +178,35 @@ export class Chrome {
     if (!x) return;
     const tall = bh > bw;
     const gap = tall ? bh * 0.032 : bw * 0.014;
-    const n = WORD.length;
-    // M daha geniş durur, harfler kutuyu tam doldurur
-    const share = tall ? [1, 1, 1] : [1.14, 1, 0.98];
-    const sum = share.reduce((a, b) => a + b, 0);
-    let at = 0;
+    const n = LETTERS.length;
+    const th = tall ? (bh - gap * (n - 1)) / n : bh;
+    const tw = tall ? bw : (bw - gap * (n - 1)) / n;
     for (let i = 0; i < n; i++) {
-      const tw = tall ? bw : ((bw - gap * (n - 1)) * share[i]) / sum;
-      const th = tall ? (bh - gap * (n - 1)) / n : bh;
-      x.setTransform(1, 0, 0, 1, 0, 0);
-      x.font = '900 expanded 400px "Mona Sans Variable", sans-serif';
-      const m = x.measureText(WORD[i]);
-      const gw = m.actualBoundingBoxLeft + m.actualBoundingBoxRight;
-      const gh = m.actualBoundingBoxAscent + m.actualBoundingBoxDescent;
-      x.setTransform((tw / gw) * s, 0, 0, (th / gh) * s, (PAD + (tall ? 0 : at)) * s, (PAD + (tall ? at : 0)) * s);
-      x.fillText(WORD[i], m.actualBoundingBoxLeft, m.actualBoundingBoxAscent);
-      at += (tall ? th : tw) + gap;
+      x.setTransform(s, 0, 0, s, (PAD + (tall ? 0 : (tw + gap) * i)) * s, (PAD + (tall ? (th + gap) * i : 0)) * s);
+      // yarıklar alttan taşar; harf kendi kutusunda kesilir
+      x.save();
+      x.beginPath();
+      x.rect(0, 0, tw, th);
+      x.clip();
+      x.fill(LETTERS[i](tw, th), 'evenodd');
+      x.restore();
     }
     const px = x.getImageData(0, 0, w, h).data;
     const pos = field(px, w, h, true);
     const neg = field(px, w, h, false);
     const out = new Uint16Array(w * h);
-    for (let i = 0; i < out.length; i++) out[i] = THREE.DataUtils.toHalfFloat((Math.sqrt(pos[i]) - Math.sqrt(neg[i])) / s);
+    const dist = pos;
+    for (let i = 0; i < dist.length; i++) dist[i] = (Math.sqrt(pos[i]) - Math.sqrt(neg[i])) / s;
+    // çapraz kenarlardaki basamakları silen küçük bir ortalama
+    for (let j = 1; j < h - 1; j++)
+      for (let i = 1; i < w - 1; i++) {
+        const o = j * w + i;
+        const mean = (dist[o] * 4 + (dist[o - 1] + dist[o + 1] + dist[o - w] + dist[o + w]) * 2 + dist[o - w - 1] + dist[o - w + 1] + dist[o + w - 1] + dist[o + w + 1]) / 16;
+        out[o] = THREE.DataUtils.toHalfFloat(mean);
+      }
+    // kenar sırası harfin çok dışında kalır
+    for (let i = 0; i < w; i++) out[i] = out[(h - 1) * w + i] = FAR;
+    for (let j = 0; j < h; j++) out[j * w] = out[j * w + w - 1] = FAR;
     const t = new THREE.DataTexture(out, w, h, THREE.RedFormat, THREE.HalfFloatType);
     t.minFilter = t.magFilter = THREE.LinearFilter;
     t.needsUpdate = true;
