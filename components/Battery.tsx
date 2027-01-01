@@ -35,7 +35,7 @@ export default function Battery() {
   }, [on]);
   const start = minute === null ? null : minute * 60000;
   return (
-    <section id="pil" className="sec" style={{ height: '230svh' }} data-enter="0.3" data-glow="0.75" data-beam="0.45">
+    <section id="pil" className="sec" style={{ height: '265svh' }} data-enter="0.3" data-glow="0.75" data-beam="0.45">
       <div className="pin split is-left battery">
         <div className="copy">
           <p className="eyebrow">Pil ömrü</p>

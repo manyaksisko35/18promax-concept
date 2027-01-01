@@ -2,9 +2,8 @@
 
 import { useRef, useState } from 'react';
 import Glass from './Glass';
-import ZoomScene from './ZoomScene';
 import { LENSES } from '@/lib/data';
-import { zoomBox, zoomState } from '@/lib/view';
+import { zoomState } from '@/lib/view';
 import { scrollToProgress, smooth, useProgress } from '@/lib/scroll';
 
 function zoomAt(p: number) {
@@ -15,23 +14,21 @@ function zoomAt(p: number) {
 
 export default function Zoom() {
   const sec = useRef<HTMLElement>(null);
-  const svg = useRef<SVGSVGElement>(null);
   const read = useRef<HTMLSpanElement>(null);
   const [lens, setLens] = useState(0);
 
   useProgress(sec, (p) => {
     const z = zoomAt(p);
     zoomState.z = z;
-    if (!zoomState.ready) svg.current?.setAttribute('viewBox', zoomBox(z).join(' '));
     if (read.current) read.current.textContent = `${z.toFixed(z < 10 ? 1 : 0).replace('.', ',')}x`;
     setLens(Math.round(p * 4));
   });
 
   const now = LENSES[lens];
   return (
-    <section id="zoom" className="sec" ref={sec} style={{ height: '420svh' }} data-glow="0">
+    <section id="zoom" className="sec" ref={sec} style={{ height: '480svh' }} data-glow="0">
       <div className="pin zoom">
-        <ZoomScene ref={svg} />
+        <div className="zoom-scene" role="img" aria-label="Akşam vakti İstanbul silueti; ortada Galata Kulesi, penceresinde bir kedi" style={{ '--g': `url(/zoom/g${lens}.webp)`, '--d': `url(/zoom/d${lens}.webp)` } as React.CSSProperties} />
         <header className="zoom-head">
           <p className="eyebrow">Pro kamera</p>
           <h2>0,5’ten 8 kata, hepsi optik kalitede.</h2>

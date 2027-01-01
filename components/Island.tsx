@@ -17,7 +17,7 @@ export default function Island() {
   const [on, setOn] = useState<Activity>('three');
   const i = ITEMS.findIndex((x) => x.id === on);
   return (
-    <section id="ada" className="sec" style={{ height: '210svh' }} data-enter="0.3" data-glow="0.6">
+    <section id="ada" className="sec" style={{ height: '265svh' }} data-enter="0.3" data-glow="0.6">
       <div className="pin island">
         <header className="head-c">
           <p className="eyebrow">Dynamic Island</p>

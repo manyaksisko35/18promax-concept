@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { fadeOf } from './fade';
 import { glasses, type GlassEntry, type GlassKind } from './registry';
 import { scrub } from './scrub';
 
@@ -19,7 +20,7 @@ uniform sampler2D frame, silk, soft, mist;
 uniform vec2 view;
 uniform vec4 box, lens;
 uniform vec3 tint, lensP;
-uniform float rad, bezel, curve, frost, body, lit, light, press;
+uniform float rad, bezel, curve, frost, body, lit, light, press, fade;
 varying vec2 vP;
 const vec3 LUM = vec3(0.299, 0.587, 0.114);
 const vec2 LAMP = vec2(-0.66, -0.75);
@@ -104,7 +105,7 @@ void main() {
   }
   float line = smoothstep(-0.2, 0.6, h) * (1.0 - smoothstep(0.7, 1.7, h)) * inside * (1.0 - lift);
   c += line * (0.07 + 0.42 * pow(abs(dot(s.xy, LAMP)), 5.0));
-  gl_FragColor = vec4(clamp(c, 0.0, 1.0), 1.0) * alpha;
+  gl_FragColor = vec4(clamp(c, 0.0, 1.0), 1.0) * alpha * fade;
 }`;
 
 const FULL = 'varying vec2 vUv; void main(){ vUv = position.xy * 0.5 + 0.5; gl_Position = vec4(position.xy, 0.0, 1.0); }';
@@ -160,8 +161,7 @@ export class GlassLayer {
   private pressed: Element | null = null;
   private edge = document.querySelector<HTMLCanvasElement>('.scroll-edge');
   private edgeOn = false;
-  private flows = [...document.querySelectorAll<HTMLElement>('.flow, .foot, .highlights, .hero-title, .hero-cta')];
-  private pins = [...document.querySelectorAll<HTMLElement>('.pin')];
+  private flows = [...document.querySelectorAll<HTMLElement>('.flow, .foot, .highlights')];
   private bar = document.querySelector<HTMLElement>('.nav-bar');
   private off: () => void;
   /** Dokunmatikte akan bölümlerin kartları CSS camı kullanır: parmakla kaydırırken yerlerinden oynamazlar. */
@@ -186,7 +186,7 @@ export class GlassLayer {
       uniforms: {
         frame: { value: null }, silk: { value: null }, soft: { value: null }, mist: { value: null }, view: { value: this.view }, quad: V4(), box: V4(), lens: V4(),
         lensP: { value: new THREE.Vector3() }, tint: { value: new THREE.Vector3() },
-        rad: N(), bezel: N(), curve: N(), frost: N(), body: N(), lit: N(), light: N(), press: N(),
+        rad: N(), bezel: N(), curve: N(), frost: N(), body: N(), lit: N(), light: N(), press: N(), fade: { value: 1 },
       },
     });
     const pass = (fragmentShader: string) => new THREE.ShaderMaterial({ ...flat, vertexShader: FULL, fragmentShader, uniforms: { src: { value: null }, dir: { value: new THREE.Vector2() } } });
@@ -259,11 +259,13 @@ export class GlassLayer {
     this.fit(w, h);
     const [silk, a, soft, b, mist] = this.rts;
     this.view.set(w, h);
-    const list: { g: GlassEntry; r: DOMRect }[] = [];
+    const list: { g: GlassEntry; r: DOMRect; f: number }[] = [];
     for (const g of glasses) {
       if (this.touch && g.node.closest('.flow, .highlights')) continue;
+      const f = fadeOf(g.node);
+      if (f < 0.01) continue;
       const r = g.node.getBoundingClientRect();
-      if (r.width >= 8 && r.bottom > -PAD && r.top < h + PAD) list.push({ g, r });
+      if (r.width >= 8 && r.bottom > -PAD && r.top < h + PAD) list.push({ g, r, f });
     }
     this.bands = [];
     for (const { r } of [...list].sort((p, q) => p.r.top - q.r.top)) {
@@ -290,7 +292,8 @@ export class GlassLayer {
     const src = this.gl.domElement;
     const k = src.width / w;
     const later: { g: GlassEntry; r: DOMRect }[] = [];
-    for (const { g, r } of list) {
+    for (const { g, r, f } of list) {
+      u.fade.value = f;
       this.draw(g, r, dt, calm);
       if (g.over) later.push({ g, r });
     }
@@ -301,9 +304,6 @@ export class GlassLayer {
       const busy = this.flows.some((f) => {
         const r = f.getBoundingClientRect();
         return r.top < low && r.bottom > 0;
-      }) || this.pins.some((f) => {
-        const r = f.getBoundingClientRect();
-        return r.top < -1 && r.bottom > 0;
       });
       if (busy !== this.edgeOn) {
         this.edgeOn = busy;

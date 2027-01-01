@@ -72,7 +72,7 @@ export default function Aperture() {
 
   const now = STOPS[stop];
   return (
-    <section id="diyafram" className="sec" ref={sec} style={{ height: '420svh' }} data-glow="0">
+    <section id="diyafram" className="sec" ref={sec} style={{ height: '480svh' }} data-glow="0">
       <div className="pin split aperture">
         <Glass className="panel">
           <p className="eyebrow">Pro kamera</p>

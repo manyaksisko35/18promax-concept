@@ -1,8 +1,9 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import Glass from './Glass';
 import { setScreen } from '@/lib/bridge';
+import { useProgress } from '@/lib/scroll';
 import type { SiriLine } from '@/lib/screen';
 
 const TALKS: (SiriLine & { kind: string; about: string })[] = [
@@ -37,17 +38,16 @@ export default function Siri() {
     setScreen({ siri: { ask, answer, source } });
   }, []);
 
-  // bölüme girildiğinde ilk konuşma baştan başlar
-  useEffect(() => {
-    const node = sec.current;
-    if (!node) return;
-    const io = new IntersectionObserver(([e]) => e.isIntersecting && play(0), { rootMargin: '-55% 0px -40% 0px' });
-    io.observe(node);
-    return () => io.disconnect();
-  }, [play]);
+  // bölüm belirirken ilk konuşma baştan başlar
+  const live = useRef(false);
+  useProgress(sec, (p) => {
+    const now = p > 0 && p < 1;
+    if (now && !live.current) play(on);
+    live.current = now;
+  });
 
   return (
-    <section id="siri" className="sec" ref={sec} style={{ height: '220svh' }} data-enter="0.3" data-glow="0.75" data-beam="0.5">
+    <section id="siri" className="sec" ref={sec} style={{ height: '270svh' }} data-enter="0.3" data-glow="0.75" data-beam="0.5">
       <div className="pin split siri">
         <div className="copy">
           <p className="eyebrow">Siri AI</p>

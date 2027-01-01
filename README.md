@@ -39,10 +39,12 @@ Site `http://localhost:3000` adresinde açılır. Yayın derlemesi için `npm ru
 | `lib/screen.ts` | Telefonun canlı ekranı |
 | `lib/glass.ts` | Cam kırılması ve yaylı hareket |
 | `lib/scrub.ts` | Basılı tutup kaydırarak seçme |
+| `lib/fade.ts` | Bölümler arası yerinde geçiş |
 | `lib/chrome.ts`, `lib/view.ts` | Krom harfler ve zoom manzarası |
 | `lib/clockface.ts` | Cam saat ve derinlik efekti |
 | `lib/backdrop.ts` | Siyah zemin ve stüdyo ışığı |
 | `lib/data.ts` | Teknik veriler, fiyatlar ve karşılaştırmalar |
+| `art/` | Zoom manzarasının vektör kaynağı |
 | `public/` | Model, duvar kağıtları, AR dosyaları |
 
 Next.js 16, React 19, TypeScript, three.js ve Lenis ile yazıldı.

@@ -7,7 +7,7 @@ import { colorById, useColor } from '@/lib/color';
 export default function Design() {
   const color = colorById(useColor());
   return (
-    <section id="tasarim" className="sec" style={{ height: '230svh' }} data-enter="0.35" data-glow="0.5">
+    <section id="tasarim" className="sec" style={{ height: '270svh' }} data-enter="0.35" data-glow="0.5">
       <div className="pin design">
         <header className="head-c">
           <p className="eyebrow">Tasarım</p>

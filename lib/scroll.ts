@@ -41,16 +41,26 @@ export function scrollToY(y: number) {
   else window.scrollTo({ top: y });
 }
 
+/** Bölümün içeriğinin tam göründüğü kaydırma aralığı: yapışkan bölümlerin iki ucunda yarımşar ekran geçişe ayrılır. */
+function span(el: HTMLElement): [number, number] {
+  const vh = pageHeight();
+  const top = pageTop(el);
+  const lead = el.id !== 'giris' && el.querySelector(':scope > .pin') ? vh / 2 : 0;
+  return [top + lead, Math.max(1, el.offsetHeight - vh - lead * 2)];
+}
+
 export function scrollToId(id: string) {
   const el = document.getElementById(id);
   if (!el) return;
-  const enter = Number(el.dataset.enter ?? 0);
-  scrollToY(pageTop(el) + enter * Math.max(0, el.offsetHeight - pageHeight()));
+  const [from, len] = span(el);
+  scrollToY(from + Number(el.dataset.enter ?? 0) * len);
 }
 
 /** Yapışkan bir bölümün p (0..1) noktasına kaydırır. */
 export function scrollToProgress(el: HTMLElement | null, p: number) {
-  if (el) scrollToY(pageTop(el) + p * Math.max(1, el.offsetHeight - pageHeight()));
+  if (!el) return;
+  const [from, len] = span(el);
+  scrollToY(from + p * len);
 }
 
 /* Tur: sayfayı baştan sona sabit hızla gezdirir. */
@@ -102,7 +112,8 @@ export function useProgress(ref: RefObject<HTMLElement | null>, cb: (p: number) 
       raf = 0;
       const el = ref.current;
       if (!el) return;
-      const p = clamp01(-el.getBoundingClientRect().top / Math.max(1, el.offsetHeight - pageHeight()));
+      const [from, len] = span(el);
+      const p = clamp01((window.scrollY - from) / len);
       if (p === last) return;
       last = p;
       fn.current(p);

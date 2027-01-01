@@ -33,7 +33,7 @@ export default function Build() {
   useEffect(() => (ref.current ? draggable(ref.current) : undefined), []);
   const s = STORAGE[size];
   return (
-    <section id="olustur" className="sec build" ref={ref} style={{ height: '150svh' }} data-glow="0.8" data-beam="0.45">
+    <section id="olustur" className="sec build" ref={ref} style={{ height: '250svh' }} data-glow="0.8" data-beam="0.45">
       <div className="pin split">
         <Glass className="panel">
           <h2>Kendi 18 Pro Max’ini kur.</h2>

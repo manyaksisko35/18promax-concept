@@ -9,6 +9,7 @@ import { clamp01, lerp, pageHeight, smooth } from './scroll';
 import { Backdrop } from './backdrop';
 import { GlassLayer } from './glass';
 import { Chrome } from './chrome';
+import { LEAD, fadeOf, measurePins } from './fade';
 import { ZoomView } from './view';
 import { scrub } from './scrub';
 
@@ -79,6 +80,8 @@ export class Stage {
   private units: Unit[] = [];
   private phones = new THREE.Group();
   private shells: THREE.Mesh[] = [];
+  /** Arka camın saydam kaplaması: yakın çekimde telefonda çizilmez. */
+  private coats: THREE.Material[] = [];
   private internals = new THREE.Group();
   private screenTex: THREE.CanvasTexture;
   private active: ColorId = getColor();
@@ -112,6 +115,7 @@ export class Stage {
   private backdrop: Backdrop;
   private zoom = new ZoomView();
   private chrome: Chrome | null = null;
+  private word: HTMLElement | null = null;
   private glass: GlassLayer | null = null;
   private disposed = false;
   private cleanups: (() => void)[] = [];
@@ -129,6 +133,7 @@ export class Stage {
     this.camera.position.set(0, 0, CAM_Z);
     this.backdrop = new Backdrop();
     const word = document.querySelector<HTMLElement>('.hero-word');
+    this.word = word;
     if (word) this.chrome = new Chrome(word);
     this.scene.add(this.backdrop.mesh, this.phones);
     if (this.chrome) this.scene.add(this.chrome.mesh);
@@ -305,21 +310,24 @@ export class Stage {
     this.now = null;
     this.measure();
     this.wake(600);
-    if (this.drawn) void this.zoom.prepare(this.renderer);
+    if (this.drawn) void this.zoom.prepare(this.renderer, this.tall);
   }
 
   private measure() {
     const vh = (this.page = pageHeight());
+    measurePins();
     this.keys = KEYS.flatMap((k) => {
       const el = document.getElementById(k.id);
       if (!el) return [];
       const top = el.getBoundingClientRect().top + window.scrollY;
-      const y = top + k.at * Math.max(0, el.offsetHeight - vh) + (k.off ?? 0) * vh;
+      const lead = k.id !== 'giris' && el.querySelector(':scope > .pin') ? LEAD * vh : 0;
+      const y = top + lead + k.at * Math.max(0, el.offsetHeight - vh - lead * 2) + (k.off ?? 0) * vh;
       let pose = this.tall ? k.tall : k.wide;
       if (k.on) {
         // girişte telefon krom harflerin tam ortasında durur ve onlarla büyür
-        const r = document.querySelector(k.on)?.getBoundingClientRect();
-        if (r) pose = { ...pose, y: 0.5 - (r.top + window.scrollY - top + r.height / 2) / vh, h: ((this.tall ? r.height * 0.94 : r.width * 0.9) / vh) };
+        const word = document.querySelector<HTMLElement>(k.on);
+        const r = word && { top: word.offsetTop, height: word.offsetHeight, width: word.offsetWidth };
+        if (r) pose = { ...pose, y: 0.5 - (r.top + r.height / 2) / vh, h: ((this.tall ? r.height * 0.94 : r.width * 0.9) / vh) };
       }
       const copy = this.tall && k.below ? el.querySelector<HTMLElement>('.copy') : null;
       if (copy) pose = { ...pose, y: 0.5 - (copy.offsetTop + copy.offsetHeight + 16) / vh };
@@ -390,7 +398,7 @@ export class Stage {
       this.drawn = true;
       this.readyAt = performance.now();
       this.onStatus('ready', 1);
-      window.setTimeout(() => !this.disposed && void this.zoom.prepare(this.renderer), 1200);
+      window.setTimeout(() => !this.disposed && void this.zoom.prepare(this.renderer, this.tall), 900);
     } catch (e) {
       console.warn('3D model yüklenemedi', e);
       if (!this.disposed) this.onStatus('failed', 1);
@@ -443,6 +451,11 @@ export class Stage {
       if (['bezel', 'island', 'fcGlass'].includes(m.name)) {
         out.clearcoat = 0.1;
         out.envMapIntensity = 0.06;
+      }
+      if (this.touch) {
+        // telefonda ikinci vernik katmanı hesaplanmaz; ekranda ayırt edilmez
+        if (out.clearcoat) out.clearcoat = 0;
+        if (m.name === 'glassCoat') this.coats.push(out);
       }
       made.set(m.name, out);
       return out;
@@ -634,7 +647,7 @@ export class Stage {
   private sharpen() {
     const touch = this.touch;
     const own = Math.min(window.devicePixelRatio || 1, 2);
-    const budget = Math.sqrt((touch ? 1.45e6 : 4e6) / (this.w * this.h));
+    const budget = Math.sqrt((touch ? 1.1e6 : 4e6) / (this.w * this.h));
     this.dpr = Math.max(Math.min(touch ? 1.3 : 1, own), Math.min(own, budget) * this.quality);
     this.renderer.setPixelRatio(this.dpr);
     const { width, height } = this.canvas;
@@ -674,7 +687,7 @@ export class Stage {
     const posed = this.drawn && this.place(dt);
     const at = this.now;
     this.backdrop.update(dt, w, h, [(0.5 + (at?.x ?? 0)) * w, (0.5 - (at ? at.y - at.ay * at.h : 0)) * this.page], calm);
-    this.chrome?.update(dt, w, h, calm, this.pointer.sx);
+    this.chrome?.update(dt, w, h, calm, this.pointer.sx, this.word ? fadeOf(this.word) : 1);
     this.phones.visible = posed;
     if (posed && this.screen.update(now)) {
       this.screenTex.needsUpdate = true;
@@ -752,7 +765,8 @@ export class Stage {
     if (!goal || !this.units.length) return false;
     const calm = this.reduced();
     const k = calm || !this.now || !dt ? 1 : 1 - Math.exp(-9 * dt);
-    if (!this.now) this.now = goal;
+    // ekran dışından ekran dışına: aradan geçmeden yer değiştir
+    if (!this.now || Math.abs(goal.y - this.now.y) > 2.3) this.now = goal;
     else for (const p of Object.keys(goal) as (keyof Pose)[]) this.now[p] = lerp(this.now[p], goal[p], k);
     const p = this.now;
 
@@ -763,7 +777,10 @@ export class Stage {
     // imleç ve sürükleme
     const ptr = this.pointer;
     const close = p.h > 1.6 && p.explode < 0.05;
-    if (this.shells[0]?.visible !== close) this.shells.forEach((m) => (m.visible = close));
+    if (this.shells[0]?.visible !== close) {
+      this.shells.forEach((m) => (m.visible = close));
+      this.coats.forEach((m) => (m.visible = !close));
+    }
     ptr.sx = lerp(ptr.sx, ptr.x, 1 - Math.exp(-5 * dt));
     ptr.sy = lerp(ptr.sy, ptr.y, 1 - Math.exp(-5 * dt));
     const s = this.spin;

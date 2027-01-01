@@ -56,7 +56,7 @@ const FRAG = /* glsl */ `
 precision highp float;
 uniform sampler2D map;
 uniform vec2 size;
-uniform float time, show, rows, shift;
+uniform float time, show, rows, shift, fade;
 varying vec2 vUv;
 float bell(float x, float w) { return exp(-x * x / (w * w)); }
 void main() {
@@ -94,6 +94,7 @@ void main() {
   c += line * (0.22 + 0.6 * glow);
 
   float open = smoothstep(0.0, 0.35, show * 1.5 - (rows > 1.5 ? inner.y : inner.x));
+  open *= fade;
   vec3 halo = beam * exp(min(d, 0.0) / 13.0) * (1.0 - a) * 0.16;
   gl_FragColor = vec4((clamp(c, 0.0, 1.0) * a + halo) * open, a * open);
 }`;
@@ -155,7 +156,7 @@ export class Chrome {
       side: THREE.DoubleSide,
       uniforms: {
         map: { value: null }, quad: { value: new THREE.Vector4() }, view: { value: new THREE.Vector2(1, 1) }, size: { value: new THREE.Vector2(1, 1) },
-        time: { value: 0 }, show: { value: 0 }, rows: { value: 1 }, shift: { value: 0 },
+        time: { value: 0 }, show: { value: 0 }, rows: { value: 1 }, shift: { value: 0 }, fade: { value: 1 },
       },
       vertexShader: 'uniform vec4 quad; uniform vec2 view; varying vec2 vUv; void main(){ vUv = position.xy * 0.5 + 0.5; vec2 p = quad.xy + vUv * quad.zw; gl_Position = vec4(p.x / view.x * 2.0 - 1.0, 1.0 - p.y / view.y * 2.0, 1.0, 1.0); }',
       fragmentShader: FRAG,
@@ -220,10 +221,11 @@ export class Chrome {
     u.rows.value = tall ? n : 1;
   }
 
-  update(dt: number, w: number, h: number, calm: boolean, drift: number) {
+  update(dt: number, w: number, h: number, calm: boolean, drift: number, fade: number) {
     const u = this.mat.uniforms;
     const r = this.el.getBoundingClientRect();
-    this.mesh.visible = !!u.map.value && r.bottom > -PAD;
+    this.mesh.visible = !!u.map.value && r.bottom > -PAD && fade > 0.01;
+    u.fade.value = fade;
     if (!this.mesh.visible) return;
     this.age = calm ? 1 : Math.min(1, this.age + dt / 1.7);
     u.show.value = 1 - (1 - this.age) ** 2;

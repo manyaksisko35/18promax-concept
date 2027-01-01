@@ -4,7 +4,8 @@ import { useEffect, useRef, useState } from 'react';
 import Lenis from 'lenis';
 import { WALLPAPER_ORDER, wallpaperUrl } from '@/lib/backdrop';
 import { connect, setScreen } from '@/lib/bridge';
-import { setLenis, stopTour } from '@/lib/scroll';
+import { pageHeight, setLenis, stopTour } from '@/lib/scroll';
+import { measurePins, updatePins } from '@/lib/fade';
 import { startScrub } from '@/lib/scrub';
 import { Stage } from '@/lib/stage';
 import type { ScreenState } from '@/lib/screen';
@@ -48,14 +49,18 @@ export default function World() {
     const tick = (t: number) => {
       raf = requestAnimationFrame(tick);
       lenis.raf(t); // önce sayfa kayar, sonra sahne aynı karede çizilir
+      updatePins();
       stage?.frame(t);
     };
     raf = requestAnimationFrame(tick);
 
     const endScrub = startScrub();
+    measurePins();
+    const ro = new ResizeObserver(measurePins);
+    ro.observe(document.body);
 
     const mode = () => {
-      const mid = window.innerHeight * 0.55;
+      const mid = pageHeight() * 0.1;
       let next: ScreenState['mode'] = 'lock';
       for (const [id, m] of Object.entries(MODES)) {
         const r = document.getElementById(id)?.getBoundingClientRect();
@@ -84,6 +89,7 @@ export default function World() {
       alive = false;
       cancelAnimationFrame(raf);
       endScrub();
+      ro.disconnect();
       window.removeEventListener('scroll', onScroll);
       window.removeEventListener('wheel', stop);
       window.removeEventListener('touchstart', stop);

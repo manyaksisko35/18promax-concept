@@ -77,9 +77,12 @@ export class PhoneScreen {
   private last = 0;
 
   constructor() {
-    this.canvas.width = SCREEN_W;
-    this.canvas.height = SCREEN_H;
+    // telefonda ekran en çok ~700 piksel genişlikte görünür; küçük doku GPU'ya çok daha hızlı gider
+    const k = this.touch ? 0.75 : 1;
+    this.canvas.width = Math.round(SCREEN_W * k);
+    this.canvas.height = Math.round(SCREEN_H * k);
     this.x = this.canvas.getContext('2d', { alpha: false })!;
+    this.x.scale(k, k);
     document.fonts?.ready.then(() => {
       this.dirty = true;
     });
