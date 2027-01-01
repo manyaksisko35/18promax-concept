@@ -30,7 +30,6 @@ export default function Zoom() {
       <div className="pin zoom">
         <div className="zoom-scene" role="img" aria-label="Akşam vakti İstanbul silueti; ortada Galata Kulesi, penceresinde bir kedi" style={{ '--g': `url(/zoom/g${lens}.webp)`, '--d': `url(/zoom/d${lens}.webp)` } as React.CSSProperties} />
         <header className="zoom-head">
-          <p className="eyebrow">Pro kamera</p>
           <h2>0,5’ten 8 kata, hepsi optik kalitede.</h2>
           <p>{lens < 4 ? 'Kulenin penceresine doğru kaydır.' : 'Penceredeki de seni izliyormuş.'}</p>
         </header>

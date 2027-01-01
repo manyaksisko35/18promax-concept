@@ -11,7 +11,6 @@ type Props<T extends ElementType> = {
   children?: ReactNode;
 } & Omit<ComponentPropsWithoutRef<T>, 'as' | 'kind' | 'className' | 'children'>;
 
-/** Liquid glass yüzey: şekli HTML'den, kırılması WebGL'den gelir (lib/glass.ts). */
 export default function Glass<T extends ElementType = 'div'>({ as, kind = 'panel', over = false, className = '', children, ...rest }: Props<T>) {
   const ref = useRef<HTMLElement>(null);
   const cv = useRef<HTMLCanvasElement>(null);

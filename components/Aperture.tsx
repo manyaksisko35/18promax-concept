@@ -7,7 +7,6 @@ import { setAperture } from '@/lib/bridge';
 import { STOPS } from '@/lib/data';
 import { lerp, scrollToProgress, smooth, useProgress } from '@/lib/scroll';
 
-/** Kaydırmayı f değerine çevirir; her durakta kısa bir bekleme var. */
 function fAt(p: number) {
   const s = Math.min(2.999, p * 3);
   const i = Math.floor(s);
@@ -44,7 +43,6 @@ export default function Aperture() {
     };
     const tick = (t: number) => {
       raf = requestAnimationFrame(tick);
-      // değer değişmiyorsa yalnızca çayın buharı kıpırdar
       if (t - last < (Math.abs(goal.current - f) > 0.004 ? 30 : 90)) return;
       f = lerp(f, goal.current, 1 - Math.exp((-9 * Math.min(60, t - last)) / 1000));
       last = t;

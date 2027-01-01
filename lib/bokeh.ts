@@ -1,6 +1,5 @@
 import { clamp01, lerp } from './scroll';
 
-/** Boğaz'da bir gece ve net bir çay bardağı: arkadaki ışıklar diyaframa göre şekil değiştirir. */
 type Light = { x: number; y: number; c: number; i: number; ph: number };
 const TINTS = ['255,196,120', '255,150,84', '255,236,204', '132,186,255', '255,108,112', '150,240,214'];
 
@@ -13,7 +12,6 @@ const LIGHTS: Light[] = (() => {
   const r = rng(41);
   const out: Light[] = [];
   const add = (x: number, y: number, c: number, i: number) => out.push({ x, y, c, i, ph: r() * 7 });
-  // köprü: askı kablosu ve tabliye
   for (let k = 0; k <= 22; k++) {
     const t = k / 22;
     const s = (t - 0.5) * 2;
@@ -81,7 +79,6 @@ export class BokehScene {
 
     this.sprite(R, clamp01((f - 1.6) / 1.1));
     x.globalCompositeOperation = 'lighter';
-    // aynı ışık daha küçük bir alana toplanır
     const gain = lerp(0.95, 0.42, open);
     const half = this.sprites[0].width / 2;
     for (const l of LIGHTS) {
@@ -118,7 +115,6 @@ export class BokehScene {
   }
 
   private scenery(W: number, H: number, R: number) {
-    // küçük bir tuvale çizip büyütmek, her tarayıcıda çalışan ucuz bir bulanıklık
     const k = Math.min(1, 1.6 / Math.max(1.6, R * 0.55));
     const b = this.back;
     const w = Math.max(24, Math.round(W * k));
@@ -159,7 +155,6 @@ export class BokehScene {
     const x = this.x;
     const s = Math.min(H * 0.62, W * 0.78);
     x.save();
-    // masa
     const ty = H * 0.86;
     const t = x.createLinearGradient(0, ty, 0, H);
     t.addColorStop(0, '#3a2018');
@@ -170,7 +165,6 @@ export class BokehScene {
     x.fillRect(0, ty, W, Math.max(1, H * 0.003));
 
     x.translate(W * 0.5, ty + s * 0.055);
-    // tabak
     const ell = (cy: number, rx: number, ry: number, fill: string | CanvasGradient) => {
       x.fillStyle = fill;
       x.beginPath();
@@ -187,7 +181,6 @@ export class BokehScene {
     ell(0, s * 0.275, s * 0.04, '#e9dfd6');
     ell(0, s * 0.15, s * 0.024, 'rgba(120,40,10,.5)');
 
-    // ince belli bardak
     const prof: [number, number][] = [
       [0, 0.115], [0.03, 0.135], [0.12, 0.148], [0.24, 0.128], [0.34, 0.108], [0.42, 0.108], [0.54, 0.13], [0.66, 0.158], [0.72, 0.168],
     ];
@@ -241,7 +234,6 @@ export class BokehScene {
     x.ellipse(0, -0.72 * s, s * 0.168, s * 0.026, 0, 0, 7);
     x.strokeStyle = 'rgba(255,255,255,.75)';
     x.stroke();
-    // yansımalar
     x.lineCap = 'round';
     x.strokeStyle = 'rgba(255,255,255,.72)';
     x.lineWidth = s * 0.012;
@@ -259,7 +251,6 @@ export class BokehScene {
     x.moveTo(s * 0.13, -s * 0.62);
     x.quadraticCurveTo(s * 0.092, -s * 0.48, s * 0.088, -s * 0.38);
     x.stroke();
-    // buhar
     for (let i = 0; i < 3; i++) {
       x.beginPath();
       for (let k = 0; k <= 22; k++) {

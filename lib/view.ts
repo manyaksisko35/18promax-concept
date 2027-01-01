@@ -1,7 +1,6 @@
 import * as THREE from 'three';
 import { fadeOf } from './fade';
 
-/** Zoom bölümü: her büyütme adımı hazır bir görsel; aradaki yakınlaşma GPU'da yapılır (kaynak: art/zoom-manzara.svg). */
 const LEVELS = [0.5, 1, 2, 4, 8];
 const W = 1600;
 const H = 900;
@@ -18,9 +17,7 @@ export class ZoomView {
   private set = '';
   private dead = false;
   near = false;
-  /** Manzaranın çizildiği ara doku: ekranla aynı piksellerde, böylece keskinlik kaybolmaz. */
   private shot: THREE.WebGLRenderTarget | null = null;
-  /** Manzarayı yuvarlak köşeli bir kare olarak sahnenin üstüne basar; solarken arkası görünür. */
   private frame = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({
     transparent: true, depthTest: false, depthWrite: false, toneMapped: false,
     uniforms: { map: { value: null }, at: { value: new THREE.Vector4() }, box: { value: new THREE.Vector4() }, res: { value: new THREE.Vector2() }, rad: { value: 28 }, fade: { value: 1 } },
@@ -34,7 +31,6 @@ export class ZoomView {
     this.frame.frustumCulled = false;
   }
 
-  /** Görseller iş parçacığında çözülür; sayfa takılmaz. */
   async prepare(gl: THREE.WebGLRenderer, tall: boolean) {
     const set = tall ? 'd' : 'g';
     if (!this.box || set === this.set) return;
@@ -57,7 +53,6 @@ export class ZoomView {
         m.position.set(0, -h * 0.44 + h / 2, 0);
         m.renderOrder = i;
         made.push(m);
-        // her doku ayrı karede yüklenir
         await new Promise((r) => requestAnimationFrame(r));
       }
     } catch {
@@ -85,7 +80,6 @@ export class ZoomView {
     const vh = H / z;
     const s = Math.max(r.width / (W / z), r.height / vh);
     const cy = vh * 0.06;
-    // kutunun ekrandaki pikselleri (y yukarıdan)
     const rt = gl.getRenderTarget()!;
     const k = rt.width / w;
     const x0 = Math.max(0, Math.floor(r.left * k));
@@ -100,7 +94,6 @@ export class ZoomView {
     this.cam.top = down(y0);
     this.cam.bottom = down(y1);
     this.cam.updateProjectionMatrix();
-    // yalnızca iki komşu adım gerekli
     const at = Math.log2(z / 0.5);
     this.planes.forEach((m, i) => (m.visible = i === Math.floor(at + 0.001) || i === Math.ceil(at - 0.001)));
     this.wink!.visible = this.winking(calm);
@@ -128,7 +121,6 @@ export class ZoomView {
     this.shot?.dispose();
     const rt = new THREE.WebGLRenderTarget(w, h, { depthBuffer: false, colorSpace: THREE.SRGBColorSpace });
     rt.texture.internalFormat = 'RGBA8';
-    // sahne tamponundaki gibi: renkler sRGB olarak yazılır (bkz. Stage.sharpen)
     (rt as THREE.WebGLRenderTarget & { isXRRenderTarget: boolean }).isXRRenderTarget = true;
     this.shot = rt;
     return rt;
@@ -138,7 +130,6 @@ export class ZoomView {
     return !calm && zoomState.z > 3 && performance.now() % 4700 < 130;
   }
 
-  /** Görüntüyü belirleyen her şey: büyütme, göz kırpma, karenin yeri ve solması. */
   key() {
     const r = this.box!.getBoundingClientRect();
     return `${zoomState.z.toFixed(4)},${Math.round(r.top * 2)},${this.winking(false)},${this.set},${fadeOf(this.box!)}`;

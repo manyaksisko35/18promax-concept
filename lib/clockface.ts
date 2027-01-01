@@ -1,7 +1,3 @@
-/**
- * Kilit ekranının uzun cam saati. Rakamlar yazı tipi değil, eşit kalınlıkta çizilmiş yollardır;
- * böylece boyları uzarken çizgileri kalınlaşmaz. Alt uçları duvar kağıdındaki panelin arkasına girer.
- */
 const TOP = 276;
 const LOW = 1128;
 const LEFT = 88;
@@ -109,7 +105,6 @@ function build(text: string) {
   return { lines, dots };
 }
 
-/** Rakamların arkasına girdiği panel: duvar kağıdındaki parlak çizginin tam üstünden geçer. */
 export function panelMask() {
   const p = new Path2D();
   p.rect(-10, -10, 962, 2100);
@@ -133,7 +128,6 @@ export class ClockFace {
     this.canvas.height = this.work.height = LOW + 60;
   }
 
-  /** Yalnızca dakika ya da duvar kağıdı değişince yeniden çizilir. */
   draw(text: string, wall: HTMLImageElement | undefined, id: string, light: boolean, accent: string) {
     const key = `${text}|${id}|${!!wall}`;
     if (key === this.key) return this.canvas;
@@ -143,7 +137,6 @@ export class ClockFace {
     const out = this.canvas.getContext('2d')!;
     const x = this.work.getContext('2d')!;
     const ink = (c: Ctx) => {
-      // sivri birleşimler rakam boyunu aşmasın, tepeler düz bitsin
       c.save();
       c.beginPath();
       c.rect(0, TOP, W, H);
@@ -164,7 +157,6 @@ export class ClockFace {
       c.strokeStyle = c.fillStyle = '#fff';
     };
 
-    // camın zemine düşen gölgesi; rakamın içi sonra oyulur
     fresh(out);
     out.shadowColor = light ? 'rgba(46,62,112,.42)' : 'rgba(20,0,8,.5)';
     out.shadowBlur = 26;
@@ -175,7 +167,6 @@ export class ClockFace {
     ink(out);
     out.globalCompositeOperation = 'source-over';
 
-    // gövde: arkadaki duvar kağıdı büyüyüp kayarak kırılır, üstüne ince bir renk gelir
     fresh(x);
     ink(x);
     x.globalCompositeOperation = 'source-in';
@@ -191,7 +182,6 @@ export class ClockFace {
     x.fillRect(0, 0, W, H);
     out.drawImage(this.work, 0, 0);
 
-    // kenar: ışık soldan yukarıdan vurur, karşı kenar daha sönük parlar
     for (const [dx, dy, a] of [[2.2, 3, light ? 1 : 0.8], [-1.8, -2.4, light ? 0.7 : 0.38]]) {
       fresh(x);
       ink(x);

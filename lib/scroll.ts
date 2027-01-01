@@ -10,10 +10,6 @@ export const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 
 let svh = 0;
 let svhFor = '';
-/**
- * Yapışkan bölümlerin gerçek boyu (100svh). window.innerHeight kullanılmaz: telefonda adres çubuğu
- * açılıp kapandıkça değişir ve telefonla sayfa birbirinden kayar.
- */
 export function pageHeight() {
   const key = `${window.innerWidth}|${window.screen.height}|${window.matchMedia('(pointer: coarse)').matches ? '' : window.innerHeight}`;
   if (key !== svhFor || !svh) {
@@ -41,7 +37,6 @@ export function scrollToY(y: number) {
   else window.scrollTo({ top: y });
 }
 
-/** Bölümün içeriğinin tam göründüğü kaydırma aralığı: yapışkan bölümlerin iki ucunda yarımşar ekran geçişe ayrılır. */
 function span(el: HTMLElement): [number, number] {
   const vh = pageHeight();
   const top = pageTop(el);
@@ -56,14 +51,12 @@ export function scrollToId(id: string) {
   scrollToY(from + Number(el.dataset.enter ?? 0) * len);
 }
 
-/** Yapışkan bir bölümün p (0..1) noktasına kaydırır. */
 export function scrollToProgress(el: HTMLElement | null, p: number) {
   if (!el) return;
   const [from, len] = span(el);
   scrollToY(from + p * len);
 }
 
-/* Tur: sayfayı baştan sona sabit hızla gezdirir. */
 let touring = false;
 const tourListeners = new Set<() => void>();
 const setTouring = (v: boolean) => {
@@ -99,7 +92,6 @@ const subscribeTour = (l: () => void) => {
 };
 export const useTouring = () => useSyncExternalStore(subscribeTour, () => touring, () => false);
 
-/** Bölüm içindeki ilerlemeyi (0..1) her kaydırmada bildirir. */
 export function useProgress(ref: RefObject<HTMLElement | null>, cb: (p: number) => void) {
   const fn = useRef(cb);
   useEffect(() => {

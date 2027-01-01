@@ -3,18 +3,15 @@ import { fadeOf } from './fade';
 import { glasses, type GlassEntry, type GlassKind } from './registry';
 import { scrub } from './scrub';
 
-/**
- * Liquid glass. Sahne (duvar kağıdı, başlık, telefon) bir dokuya çizilir, küçük boylarda
- * bulanıklaştırılır ve her cam bu dokunun üstünde mercek gibi kırılır.
- *
+/*
  * Kenar kırılması (bend) şu projeden uyarlandı: github.com/Zqysl/liquid-glass-webgl
  * MIT License, Copyright (c) 2025 Qingyu (Zack) Zhang. Tam metin: LICENSES/liquid-glass-webgl.txt
  */
-const VERT = /* glsl */ `
+const VERT = `
 uniform vec4 quad; uniform vec2 view; varying vec2 vP;
 void main(){ vP = quad.xy + (position.xy * 0.5 + 0.5) * quad.zw; gl_Position = vec4(vP.x / view.x * 2.0 - 1.0, 1.0 - vP.y / view.y * 2.0, 0.0, 1.0); }`;
 
-const FRAG = /* glsl */ `
+const FRAG = `
 precision highp float;
 uniform sampler2D frame, silk, soft, mist;
 uniform vec2 view;
@@ -25,7 +22,6 @@ varying vec2 vP;
 const vec3 LUM = vec3(0.299, 0.587, 0.114);
 const vec2 LAMP = vec2(-0.66, -0.75);
 
-/** Yuvarlatılmış dikdörtgen: xy dışa bakan yön, z kenara işaretli uzaklık. */
 vec3 shape(vec2 p, vec2 b, float r) {
   vec2 q = abs(p) - b + r;
   vec2 m = max(q, 0.0);
@@ -40,7 +36,6 @@ vec3 tap(vec2 p, float lod) {
   if (lod < 2.0) return mix(texture2D(silk, uv).rgb, texture2D(soft, uv).rgb, lod - 1.0);
   return mix(texture2D(soft, uv).rgb, texture2D(mist, uv).rgb, min(1.0, lod - 2.0));
 }
-/** Kenar şeridinde görüntü camın karşı kenarına kadar sıkışır; ortası olduğu gibi kalır. */
 vec2 bend(vec2 p, vec2 b, vec3 s, float band, float k) {
   float u = clamp((band + s.z) / band, 0.0, 1.0);
   if (u <= 0.0) return vec2(0.0);
@@ -56,7 +51,6 @@ void main() {
   float aa = max(fwidth(vP.x), 1e-3);
   float inside = smoothstep(aa * 0.6, -aa * 0.6, s.z);
 
-  // seçimin altındaki ikinci mercek; basılı tutulunca camın dışına da taşar
   vec3 z = vec3(0.0, 0.0, 1e3);
   float bin = 0.0;
   vec2 lp = vP - lens.xy;
@@ -86,7 +80,6 @@ void main() {
     c.b = tap(vP + off * 1.015, lod).b;
   }
 
-  // renk katmak yok: yalnızca yazının okunmasını bozacak kadar parlak ya da koyu yerler yumuşar
   c = mix(c, tint, body);
   float l = dot(c, LUM);
   float lt = dot(tint, LUM);
@@ -94,7 +87,6 @@ void main() {
   float goal = light > 0.5 ? max(l, cap - (cap - l) * 0.2) : min(l, cap + (l - cap) * 0.3);
   float need = clamp((l - goal) / (l - lt + (l > lt ? 1e-3 : -1e-3)), 0.0, 1.0);
   c = mix(c, tint, need * (1.0 - 0.75 * smoothstep(0.2, 0.8, t)));
-  // siyah zeminde cam, çok hafif bir aydınlıkla ayrılır
   c += vec3(0.062, 0.062, 0.067) + lit * 0.07 + press * 0.05;
 
   if (lensP.y > 0.01) {
@@ -109,7 +101,7 @@ void main() {
 }`;
 
 const FULL = 'varying vec2 vUv; void main(){ vUv = position.xy * 0.5 + 0.5; gl_Position = vec4(position.xy, 0.0, 1.0); }';
-const BLUR = /* glsl */ `
+const BLUR = `
 precision highp float; uniform sampler2D src; uniform vec2 dir; varying vec2 vUv;
 void main(){
   vec3 c = texture2D(src, vUv).rgb * 0.1964826;
@@ -118,7 +110,7 @@ void main(){
   c += (texture2D(src, vUv + dir * 5.1764706).rgb + texture2D(src, vUv - dir * 5.1764706).rgb) * 0.0103814;
   gl_FragColor = vec4(c, 1.0);
 }`;
-const DOWN = /* glsl */ `
+const DOWN = `
 precision highp float; uniform sampler2D src; uniform vec2 dir; varying vec2 vUv;
 void main(){
   vec3 c = texture2D(src, vUv).rgb * 0.36;
@@ -132,8 +124,7 @@ const LOOK: Record<GlassKind, { frost: number; body: number; curve: number }> = 
   bar: { frost: 1.15, body: 0.03, curve: 0.5 },
   panel: { frost: 1.6, body: 0.05, curve: 0.38 },
 };
-const PICK = '.segs [aria-pressed="true"], .nav-links [aria-current], .sizes [aria-pressed="true"], .layers .is-on, .dock .swatches [aria-pressed="true"], a[aria-current]';
-/** Kalkan mercek camın dışına taşabilsin diye çizim payı. */
+const PICK = '.segs [aria-pressed="true"], .nav-links [aria-current], .sizes [aria-pressed="true"], .dock .swatches [aria-pressed="true"], a[aria-current]';
 const PAD = 18;
 
 type Spring = { x: number; v: number };
@@ -164,9 +155,7 @@ export class GlassLayer {
   private flows = [...document.querySelectorAll<HTMLElement>('.flow, .foot, .highlights')];
   private bar = document.querySelector<HTMLElement>('.nav-bar');
   private off: () => void;
-  /** Dokunmatikte akan bölümlerin kartları CSS camı kullanır: parmakla kaydırırken yerlerinden oynamazlar. */
   private touch = window.matchMedia('(pointer: coarse)').matches;
-  /** Yaylardan biri hâlâ hareketliyse true. */
   moving = false;
 
   constructor(private gl: THREE.WebGLRenderer, private reduced: () => boolean) {
@@ -224,7 +213,6 @@ export class GlassLayer {
     this.mesh.geometry.dispose();
   }
 
-  /** Bulanık kopyalar CSS pikseline göre boyutlanır: her ekranda aynı yumuşaklık, düşük maliyet. */
   private fit(w: number, h: number) {
     const key = `${w}|${h}`;
     if (key === this.rtKey) return;
@@ -240,7 +228,6 @@ export class GlassLayer {
     this.gl.render(this.scene, this.cam);
   }
 
-  /** Ekranın yalnızca cam bulunan yatay şeritlerini işler. */
   private smear(mat: THREE.ShaderMaterial, src: THREE.Texture, to: THREE.WebGLRenderTarget, x: number, y: number) {
     mat.uniforms.src.value = src;
     mat.uniforms.dir.value.set(x, y);
@@ -254,7 +241,6 @@ export class GlassLayer {
     }
   }
 
-  /** Sahne dokusunu ekrana basar ve üstüne camları çizer. */
   render(frame: THREE.Texture, dt: number, w: number, h: number) {
     this.fit(w, h);
     const [silk, a, soft, b, mist] = this.rts;
@@ -267,7 +253,6 @@ export class GlassLayer {
       const r = g.node.getBoundingClientRect();
       if (r.width >= 8 && r.bottom > -PAD && r.top < h + PAD) list.push({ g, r, f });
     }
-    // üst çubuk ve menü en son çizilir: altlarından geçen kartlar camlarını kesmez
     const top = (x: { g: GlassEntry }) => (x.g.node.closest('.nav') ? 1 : 0);
     list.sort((p, q) => top(p) - top(q));
     this.bands = [];
@@ -301,7 +286,6 @@ export class GlassLayer {
       if (g.over) later.push({ g, r });
     }
 
-    // yalnızca altından yazı geçerken: üst şerit ve açık menü kendi tuvaline kopyalanır
     if (this.edge) {
       const low = (this.bar?.getBoundingClientRect().bottom ?? 68) + 14;
       const busy = this.flows.some((f) => {
@@ -327,7 +311,6 @@ export class GlassLayer {
       cv.width = pw;
       cv.height = ph;
       if (cv === this.edge) {
-        // sahne tuvali kaydırma çubuğunun altına da uzanır; şerit aynı ende olmazsa camlar yazılardan kayar
         cv.style.width = `${w}px`;
         cv.style.height = `${h}px`;
       }
@@ -357,7 +340,6 @@ export class GlassLayer {
     let goal: number[] | null = null;
     if (pick && pick.offsetWidth > 4) {
       const q = pick.getBoundingClientRect();
-      // büyüyen yazı ölçümü oynatmasın diye boyut düzenden, merkez ekrandan
       const pad = pick.closest('.swatches') ? 7 : 0;
       goal = [q.left - r.left + q.width / 2, q.top - r.top + q.height / 2, pick.offsetWidth / 2 + pad, pick.offsetHeight / 2 + pad];
       if (held) {

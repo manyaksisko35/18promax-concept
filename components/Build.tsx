@@ -33,7 +33,7 @@ export default function Build() {
   useEffect(() => (ref.current ? draggable(ref.current) : undefined), []);
   const s = STORAGE[size];
   return (
-    <section id="olustur" className="sec build" ref={ref} style={{ height: '250svh' }} data-glow="0.8" data-beam="0.45">
+    <section id="olustur" className="sec build" ref={ref} style={{ height: '250svh' }} data-glow="0.8">
       <div className="pin split">
         <Glass className="panel">
           <h2>Kendi 18 Pro Max’ini kur.</h2>
@@ -62,7 +62,6 @@ export default function Build() {
             </a>
             {ar && (
               <a className="btn outline" href={arLink(ar, colorId)} rel="ar">
-                {/* Quick Look, bağlantının tek çocuğunun görsel olmasını ister */}
                 {ar === 'quicklook' ? <img src="/ar-badge.svg" alt="Odanda gör" width={118} height={22} /> : <><Box size={17} aria-hidden="true" /> Odanda gör</>}
               </a>
             )}

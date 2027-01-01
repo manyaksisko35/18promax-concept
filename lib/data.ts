@@ -1,5 +1,3 @@
-// Bütün veriler: apple.com/tr/iphone-18-pro, /specs, /iphone/compare ve Apple Store TR (31 Aralık 2026).
-
 export const APPLE = 'https://www.apple.com/tr/iphone-18-pro/';
 export const APPLE_STORE = 'https://www.apple.com/tr/shop/buy-iphone/iphone-18-pro';
 export const APPLE_USDZ =
@@ -35,7 +33,7 @@ export const LENSES = [
 export const LAYERS = [
   { name: 'Super Retina XDR ekran', text: '6,9 inç OLED, 2868 × 1320 piksel, açık havada 3000 nit.' },
   { name: 'Buhar haznesi', text: 'Üç kat daha geniş yüzey. 17 Pro’ya göre yüzde 40’a kadar daha iyi performans sürekliliği.' },
-  { name: 'A20 Pro', text: 'Çip ve bellek yan yana: 6 çekirdekli CPU, 7 çekirdekli GPU, çift 16 çekirdekli Neural Engine.' },
+  { name: 'A20 Pro', text: '17 Pro’ya göre yüzde 40’a kadar daha hızlı grafik, yüzde 50 daha geniş bellek bandı, iki kat Neural Engine gücü.' },
   { name: 'Alüminyum yekpare kasa', text: 'Yüzde 85 geri dönüştürülmüş alüminyum, IP68.' },
   { name: 'Ceramic Shield arka yüzey', text: 'Gövdeyle aynı renkte cam, 25 W’a kadar MagSafe.' },
 ];

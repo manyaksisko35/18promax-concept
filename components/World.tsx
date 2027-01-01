@@ -13,7 +13,6 @@ import type { ScreenState } from '@/lib/screen';
 const reduced = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 const MODES: Record<string, ScreenState['mode']> = { pil: 'charge', ada: 'island', siri: 'siri' };
 
-/** Sabit katman: duvar kağıdı, 3D telefon ve camlar tek WebGL sahnesinde. */
 export default function World() {
   const front = useRef<HTMLCanvasElement>(null);
   const [state, setState] = useState<{ s: 'loading' | 'ready' | 'failed'; p: number }>({ s: 'loading', p: 0 });
@@ -28,7 +27,6 @@ export default function World() {
     } catch {
       queueMicrotask(() => alive && setState({ s: 'failed', p: 1 }));
     }
-    // önce seçili renk, sonra diğerleri
     void (async () => {
       for (const id of WALLPAPER_ORDER()) {
         const img = new Image();
@@ -49,7 +47,7 @@ export default function World() {
     let past = 0;
     const tick = (t: number) => {
       raf = requestAnimationFrame(tick);
-      lenis.raf(t); // önce sayfa kayar, sonra sahne aynı karede çizilir
+      lenis.raf(t);
       updatePins(past && !reduced() ? Math.min(0.05, (t - past) / 1000) : 0);
       past = t;
       stage?.frame(t);

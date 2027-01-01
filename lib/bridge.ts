@@ -1,7 +1,6 @@
 import type { Stage } from './stage';
 import type { ScreenState } from './screen';
 
-/** DOM bölümleri ile 3D sahne arasındaki köprü; sahne geç yüklense de istekler kaybolmaz. */
 let stage: Stage | null = null;
 let pending: Partial<ScreenState> = {};
 let f = 1.48;

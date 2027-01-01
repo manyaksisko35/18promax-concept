@@ -38,7 +38,6 @@ export default function Siri() {
     setScreen({ siri: { ask, answer, source } });
   }, []);
 
-  // bölüm belirirken ilk konuşma baştan başlar
   const live = useRef(false);
   useProgress(sec, (p) => {
     const now = p > 0 && p < 1;
@@ -47,7 +46,7 @@ export default function Siri() {
   });
 
   return (
-    <section id="siri" className="sec" ref={sec} style={{ height: '270svh' }} data-enter="0.3" data-glow="0.75" data-beam="0.5">
+    <section id="siri" className="sec" ref={sec} style={{ height: '270svh' }} data-enter="0.3" data-glow="0.75">
       <div className="pin split siri">
         <div className="copy">
           <p className="eyebrow">Siri AI</p>

@@ -1,22 +1,21 @@
-import Glass from './Glass';
 import { APPLE, SPECS } from '@/lib/data';
 
 export default function Specs() {
   return (
     <>
-      <section id="teknik" className="flow" data-glow="0" data-beam="0.55">
+      <section id="teknik" className="flow" data-glow="0">
         <div className="wrap">
           <h2 className="reveal">Teknik özellikler</h2>
           <div className="specs">
             {SPECS.map((g) => (
-              <Glass key={g.title} className="spec">
+              <div key={g.title} className="spec">
                 <h3>{g.title}</h3>
                 <dl>
                   {g.rows.map(([k, v]) => (
                     <div key={k}><dt>{k}</dt><dd>{v}</dd></div>
                   ))}
                 </dl>
-              </Glass>
+              </div>
             ))}
           </div>
         </div>

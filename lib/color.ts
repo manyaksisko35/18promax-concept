@@ -3,7 +3,6 @@ import { useSyncExternalStore } from 'react';
 export type ColorId = 'burgundy' | 'black' | 'glacier' | 'silver';
 type RGB = [number, number, number];
 
-/** Renk başına malzeme değerleri; Apple'ın AR modelindeki renk varyantlarından alındı (doğrusal RGB). */
 export type PhoneColor = {
   id: ColorId;
   name: string;

@@ -10,7 +10,6 @@ export default function Design() {
     <section id="tasarim" className="sec" style={{ height: '270svh' }} data-enter="0.35" data-glow="0.5">
       <div className="pin design">
         <header className="head-c">
-          <p className="eyebrow">Tasarım</p>
           <h2>Tek blok alüminyum. Dört renk.</h2>
           <p className="lead">Bir renk seç, bütün sayfada telefon ona dönsün.</p>
         </header>

@@ -1,22 +1,13 @@
 import * as THREE from 'three';
 
-/**
- * Girişteki krom harfler. Harfler bir kez çizilip uzaklık haritasına çevrilir; kenar pahı, parlaklık
- * ve üstünde gezen ışık bu haritadan GPU'da hesaplanır. Telefon önlerinden geçer.
- */
 const PAD = 56;
 const FAR = THREE.DataUtils.toHalfFloat(-PAD);
 
-/**
- * M, A ve X: geniş bloklar, yuvarlak omuzlar ve ince yarıklar. Yazı tipi değil, bu sayfa için çizildi;
- * kutu hangi orana gelirse gelsin köşeler ve yarıklar aynı kalır.
- */
 const LETTERS: ((w: number, h: number) => Path2D)[] = [
   (w, h) => {
     const p = new Path2D();
     const m = Math.min(w, h);
     const r = m * 0.2;
-    // dış gövde: yuvarlak omuzlar, ortada derin bir V
     p.moveTo(0, h);
     p.lineTo(0, 0);
     p.lineTo(w * 0.3, 0);
@@ -25,7 +16,6 @@ const LETTERS: ((w: number, h: number) => Path2D)[] = [
     p.arcTo(w, 0, w, r, r);
     p.lineTo(w, h);
     p.closePath();
-    // V'nin iki yanından alta inen yarıklar
     const slit = m * 0.085;
     for (const at of [0.275, 0.725]) p.roundRect(w * at - slit / 2, h * 0.4, slit, h, slit * 0.45);
     return p;
@@ -52,7 +42,7 @@ const LETTERS: ((w: number, h: number) => Path2D)[] = [
   },
 ];
 
-const FRAG = /* glsl */ `
+const FRAG = `
 precision highp float;
 uniform sampler2D map;
 uniform vec2 size;
@@ -67,11 +57,9 @@ void main() {
   vec2 inner = (p - ${PAD}.0) / (size - ${PAD * 2}.0);
   float v = fract(clamp(inner.y, 0.0, 0.999) * rows);
 
-  // metal: üstte koyu, altta aydınlık; stüdyo ışığının yumuşak yansıması
   vec3 c = mix(vec3(0.3, 0.305, 0.325), vec3(0.9, 0.895, 0.915), pow(v, 1.5));
   c *= 1.0 - 0.3 * bell(v - 0.3, 0.16);
 
-  // iki ışık huzmesi harflerin üstünden geçer; kenarlarında tayf renkleri açılır
   float q = (rows > 1.5 ? inner.x * 0.42 + inner.y * 1.05 : inner.x * 1.15 + inner.y * 0.4) + shift;
   vec3 beam = vec3(0.0);
   for (int i = 0; i < 2; i++) {
@@ -81,7 +69,6 @@ void main() {
   }
   c = mix(c * 0.86, c * 0.35 + beam * 0.92, clamp(max(beam.r, max(beam.g, beam.b)), 0.0, 1.0));
 
-  // pah ve ince ışık çizgisi
   vec2 e = 2.4 / size;
   vec2 g = vec2(
     texture2D(map, vUv + vec2(e.x, 0.0)).r - texture2D(map, vUv - vec2(e.x, 0.0)).r,
@@ -99,7 +86,6 @@ void main() {
   gl_FragColor = vec4((clamp(c, 0.0, 1.0) * a + halo) * open, a * open);
 }`;
 
-/** Tek boyutlu kareli uzaklık dönüşümü (Felzenszwalb). */
 function pass(f: Float32Array, n: number, off: number, step: number, buf: Float32Array, v: Int32Array, z: Float32Array) {
   for (let i = 0; i < n; i++) buf[i] = f[off + i * step];
   let k = 0;
@@ -187,7 +173,6 @@ export class Chrome {
     const tw = tall ? bw : (bw - gap * (n - 1)) / n;
     for (let i = 0; i < n; i++) {
       x.setTransform(s, 0, 0, s, (PAD + (tall ? 0 : (tw + gap) * i)) * s, (PAD + (tall ? (th + gap) * i : 0)) * s);
-      // yarıklar alttan taşar; harf kendi kutusunda kesilir
       x.save();
       x.beginPath();
       x.rect(0, 0, tw, th);
@@ -201,14 +186,12 @@ export class Chrome {
     const out = new Uint16Array(w * h);
     const dist = pos;
     for (let i = 0; i < dist.length; i++) dist[i] = (Math.sqrt(pos[i]) - Math.sqrt(neg[i])) / s;
-    // çapraz kenarlardaki basamakları silen küçük bir ortalama
     for (let j = 1; j < h - 1; j++)
       for (let i = 1; i < w - 1; i++) {
         const o = j * w + i;
         const mean = (dist[o] * 4 + (dist[o - 1] + dist[o + 1] + dist[o - w] + dist[o + w]) * 2 + dist[o - w - 1] + dist[o - w + 1] + dist[o + w - 1] + dist[o + w + 1]) / 16;
         out[o] = THREE.DataUtils.toHalfFloat(mean);
       }
-    // kenar sırası harfin çok dışında kalır
     for (let i = 0; i < w; i++) out[i] = out[(h - 1) * w + i] = FAR;
     for (let j = 0; j < h; j++) out[j * w] = out[j * w + w - 1] = FAR;
     const t = new THREE.DataTexture(out, w, h, THREE.RedFormat, THREE.HalfFloatType);

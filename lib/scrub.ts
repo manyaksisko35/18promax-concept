@@ -1,7 +1,3 @@
-/**
- * iOS'taki sekme çubuğu hareketi: basılı tutunca cam baloncuk kalkar, parmağı izler,
- * bırakınca altındaki seçeneği açar. [data-scrub="x" | "y" | "xy"] taşıyan her kutuda çalışır.
- */
 export const scrub = { box: null as HTMLElement | null, x: 0, y: 0, held: false, item: null as HTMLElement | null };
 
 const HOLD = 170;
@@ -46,7 +42,6 @@ export function startScrub() {
     try {
       scrub.box.setPointerCapture(id);
     } catch {
-      /* parmak bu arada kalkmış olabilir */
     }
     document.documentElement.classList.add('is-scrubbing');
     track();
@@ -60,14 +55,12 @@ export function startScrub() {
     id = -1;
     document.documentElement.classList.remove('is-scrubbing');
   };
-  /** Sürükleme bitince tarayıcının kendi tıklaması ikinci bir seçim yapmasın. */
   const swallow = (then?: () => void) => {
     const stop = (e: Event) => {
       e.preventDefault();
       e.stopPropagation();
     };
     window.addEventListener('click', stop, { capture: true, once: true });
-    // touchend, yeni başlayan yumuşak kaydırmayı durdurur; seçim bu yüzden ondan sonra uygulanır
     window.setTimeout(() => {
       window.removeEventListener('click', stop, { capture: true });
       then?.();
@@ -100,7 +93,6 @@ export function startScrub() {
     scrub.x = e.clientX;
     scrub.y = e.clientY;
     if (opener && !scrub.held) {
-      // basılı tutup açılan menü: parmak listeye inince seçim başlar
       const sheet = document.getElementById(opener.dataset.holdOpens ?? '');
       const r = sheet?.getBoundingClientRect();
       if (sheet && r && scrub.y > r.top) {

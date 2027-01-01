@@ -19,7 +19,6 @@ const VIEW_H = 2 * CAM_Z * Math.tan(THREE.MathUtils.degToRad(FOV / 2));
 const TAU = Math.PI * 2;
 const ACCENT: Record<ColorId, string> = { burgundy: '#ffc4ce', black: '#cfcfd6', glacier: '#ffffff', silver: '#ffffff' };
 
-/** f değeri → kanat açısı (derece). Modeldeki kanat geometrisinden ölçüldü. */
 const APERTURE: [number, number][] = [
   [1.48, -12],
   [1.8, -4],
@@ -38,14 +37,12 @@ export function bladeAngle(f: number) {
 type Blade = { node: THREE.Object3D; origin: THREE.Vector3; pivot: THREE.Vector3 };
 type Unit = {
   color: PhoneColor;
-  /** Konum + dönüş */
   root: THREE.Group;
   model: THREE.Object3D;
   blades: Blade[];
   layers: { node: THREE.Object3D; z: number; shift: number }[];
 };
 
-/** Ekranın UV'sini kendi sınırlarına oturtur: canvas dokusu ekranı tam kaplar. */
 let screenGeo: THREE.BufferGeometry | null = null;
 function screenGeometry(src: THREE.BufferGeometry) {
   if (screenGeo?.userData.src === src.uuid) return screenGeo;
@@ -68,12 +65,10 @@ const depthOnly = (side: THREE.Side) => new THREE.MeshBasicMaterial({ colorWrite
 const DEPTH = depthOnly(THREE.FrontSide);
 const DEPTH_BOTH = depthOnly(THREE.DoubleSide);
 
-/** Ekran dokusu sRGB değerler taşır; ışığa eklenmeden önce doğrusala çevrilir. */
 const decodeScreen = (s: { fragmentShader: string }) => {
   s.fragmentShader = s.fragmentShader.replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance *= sRGBTransferEOTF(texture2D(emissiveMap, vEmissiveMapUv)).rgb;');
 };
 
-/** İki poz da ekranın dışında ve karşı uçlarda mı. */
 const across = (a: Pose, b: Pose) => a.y * b.y < 0 && [a, b].every((p) => Math.abs(p.y) > 0.5 + p.h * 0.55);
 
 export type StageStatus = 'loading' | 'ready' | 'failed';
@@ -88,7 +83,6 @@ export class Stage {
   private units: Unit[] = [];
   private phones = new THREE.Group();
   private shells: THREE.Mesh[] = [];
-  /** Arka camın saydam kaplaması: yakın çekimde telefonda çizilmez. */
   private coats: THREE.Material[] = [];
   private internals = new THREE.Group();
   private screenTex: THREE.Texture<HTMLCanvasElement | ImageBitmap | null>;
@@ -116,9 +110,7 @@ export class Stage {
   private touch = window.matchMedia('(pointer: coarse)').matches;
   private intro = 0;
   private w = 1;
-  /** Tuvalin boyu (adres çubuğu kapalıyken tam ekran). */
   private h = 1;
-  /** Görünen sayfanın boyu; pozlar buna oranlıdır. Telefonda tuvalden kısadır. */
   private page = 1;
   private backdrop: Backdrop;
   private zoom = new ZoomView();
@@ -148,7 +140,6 @@ export class Stage {
     if (!window.matchMedia('(prefers-reduced-transparency: reduce)').matches) this.glass = new GlassLayer(this.renderer, reduced);
     const pmrem = new THREE.PMREMGenerator(this.renderer);
     const room = new RoomEnvironment();
-    // kameranın iki yanında yumuşak kutular: öne bakan metal yüzeyler karanlıkta kalmasın
     for (const side of [-1, 1]) {
       const box = new THREE.Mesh(new THREE.PlaneGeometry(9, 15), new THREE.MeshBasicMaterial({ color: new THREE.Color(2.6, 2.6, 2.6), side: THREE.DoubleSide }));
       box.position.set(side * 11, 3, 11);
@@ -164,7 +155,6 @@ export class Stage {
     rim.position.set(4, 2.4, -2);
     this.scene.add(key, rim);
 
-    // renk uzayı bilerek işaretsiz: sRGB dokuya hızlı GPU kopyası yapılamıyor, dönüşüm gölgelendiricide (decodeScreen)
     this.screenTex = new THREE.Texture<HTMLCanvasElement | ImageBitmap | null>(null);
     this.screenTex.flipY = false;
     this.screenTex.anisotropy = 8;
@@ -177,7 +167,6 @@ export class Stage {
     void this.start();
   }
 
-  /** Yazı tipi hazır olunca başlığı dokuya alıp canlı katmanı açar; o ana kadar sayfa CSS ile görünür. */
   private async start() {
     await document.fonts.ready;
     if (this.disposed) return;
@@ -228,7 +217,6 @@ export class Stage {
     this.screen.addWallpaper(id, img);
   }
 
-  /** Bir DOM öğesinin üzerinden telefonu parmakla / fareyle döndürür. */
   bindDrag(el: HTMLElement) {
     let id = -1;
     let x = 0;
@@ -257,7 +245,6 @@ export class Stage {
       this.spin.drag = false;
       if (e.timeStamp - t > 90) this.spin.vel = 0;
     };
-    // sürüklerken yandaki yazılar seçilmesin; düğme ve bağlantılar etkilenmez
     const hold = (e: MouseEvent) => {
       if (!(e.target as Element).closest('button, a, input, select, .glass')) e.preventDefault();
     };
@@ -303,7 +290,6 @@ export class Stage {
   private resize() {
     const w = this.canvas.clientWidth || window.innerWidth;
     const h = this.canvas.clientHeight || window.innerHeight;
-    // adres çubuğu açılıp kapanınca boyut olayı gelir ama tuval değişmez: sahneyi baştan kurma
     if (this.live && w === this.w && h === this.h) {
       if (pageHeight() !== this.page) this.measure();
       return;
@@ -330,13 +316,11 @@ export class Stage {
       if (!el) return [];
       const top = el.getBoundingClientRect().top + window.scrollY;
       const held = k.id !== 'giris' && !!el.querySelector(':scope > .pin');
-      // off verilen ara kareler bölümün içerik aralığına, diğerleri telefonun varış ve kalkışına bağlıdır
       const a = held ? (k.off === undefined ? ARRIVE : LEAD) * vh : 0;
       const b = held ? (k.off === undefined ? LEAVE : LEAD) * vh : 0;
       const y = top + a + k.at * Math.max(0, el.offsetHeight - vh - a - b) + (k.off ?? 0) * vh;
       let pose = this.tall ? k.tall : k.wide;
       if (k.on) {
-        // girişte telefon krom harflerin tam ortasında durur ve onlarla büyür
         const word = document.querySelector<HTMLElement>(k.on);
         const r = word && { top: word.offsetTop, height: word.offsetHeight, width: word.offsetWidth };
         if (r) pose = { ...pose, y: 0.5 - (r.top + r.height / 2) / vh, h: ((this.tall ? r.height * 0.94 : r.width * 0.9) / vh) };
@@ -365,7 +349,6 @@ export class Stage {
       if (y > k[i].y) continue;
       const a = k[i - 1];
       const b = k[i];
-      // ekranın bir ucundan öbürüne: ara konumlar yok, yoksa telefon sahnenin içinden geçer
       if (across(a.pose, b.pose)) return { ...(y - a.y < b.y - y ? a : b).pose };
       const t = smooth((y - a.y) / Math.max(1, b.y - a.y));
       const out = { ...a.pose };
@@ -420,10 +403,6 @@ export class Stage {
     }
   }
 
-  /**
-   * Yükleme çizgisi ekrandayken her parça bir kez çizilir. Yoksa diğer renklerin dokuları ve iç parçalar
-   * ilk göründükleri anda, yani kaydırmanın ortasında GPU'ya yüklenip kareyi 30-50 ms tutuyordu.
-   */
   private warm() {
     if (!this.buffer) return;
     const shown = new Map<THREE.Object3D, [boolean, boolean]>();
@@ -476,13 +455,11 @@ export class Stage {
           out.onBeforeCompile = decodeScreen;
           break;
       }
-      // Apple dosyasındaki pürüz haritası yakında lekeli duruyor; gerçek gövde gibi pürüzsüz mat metal
       if (['aluminum', 'ccBase', 'ccGlass', 'glassCoat', 'flashGlass'].includes(m.name)) out.normalMap = null;
       if (['aluminum', 'ccBase', 'ccGlass'].includes(m.name)) {
         out.roughnessMap = out.metalnessMap = null;
         out.roughness = 0.44;
       }
-      // scene.environment malzeme başına yoğunluğu yok sayar; harita bu yüzden doğrudan bağlanıyor
       out.envMap = this.env;
       if (m.name !== 'screen') out.envMapIntensity = c.id === 'silver' ? 0.72 : c.light ? 0.8 : 1.15;
       if (['glassBack', 'glassCoat', 'logo'].includes(m.name)) out.side = THREE.DoubleSide;
@@ -491,7 +468,6 @@ export class Stage {
         out.envMapIntensity = 0.06;
       }
       if (this.touch) {
-        // telefonda ikinci vernik katmanı hesaplanmaz; ekranda ayırt edilmez
         if (out.clearcoat) out.clearcoat = 0;
         if (m.name === 'glassCoat') this.coats.push(out);
       }
@@ -506,7 +482,6 @@ export class Stage {
       if ((mesh.material as THREE.Material).name === 'screen') mesh.geometry = screenGeometry(mesh.geometry);
     });
 
-    // önce yalnızca derinlik: üst üste binen parçaların görünmeyen pikselleri boyanmaz
     const solid: THREE.Mesh[] = [];
     model.traverse((o) => {
       const mesh = o as THREE.Mesh;
@@ -551,7 +526,6 @@ export class Stage {
     return { color: c, root, model, blades, layers };
   }
 
-  /** Patlatılmış görünümdeki iç parçalar: buhar haznesi, pil ve A20 Pro kartı. */
   private buildInternals() {
     const g = this.internals;
     const slab = (w: number, h: number, r: number, d: number, bevel = 0.0012) => {
@@ -586,7 +560,6 @@ export class Stage {
     const plate = (w: number, h: number, map: THREE.Texture, x: number, y: number, z: number, parent: THREE.Object3D) =>
       put(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map, transparent: true, toneMapped: false }), x, y, z, parent);
 
-    // buhar haznesi
     const vapor = new THREE.Group();
     vapor.name = 'vapor';
     const steel = metal('#c9b29b', 0.34);
@@ -606,7 +579,6 @@ export class Stage {
     dots.frustumCulled = false;
     vapor.add(dots);
 
-    // kart ve pil
     const core = new THREE.Group();
     core.name = 'core';
     put(slab(0.27, 0.62, 0.022, 0.018), metal('#34363c', 0.5, 0.6), -0.075, -0.13, 0, core);
@@ -667,7 +639,6 @@ export class Stage {
   }
 
   private stamp = 0;
-  /** Sahnede görünen her şeyin durumu. */
   private signature(zoomed: boolean) {
     const p = this.now;
     const n = (v: number) => Math.round(v * 2000);
@@ -676,12 +647,10 @@ export class Stage {
     return [phone, sway, this.stamp, this.chrome?.mesh.visible ? performance.now() : '', zoomed ? this.zoom.key() : ''].join('|');
   }
 
-  /** Kısa süre tam hızda çizer; sonra sahne sakinse saniyede 30 kareye iner. */
   private wake(ms: number) {
     this.busyUntil = Math.max(this.busyUntil, performance.now() + ms);
   }
 
-  /** Çözünürlük: ekranın kendi yoğunluğu, çok büyük ekranlarda piksel bütçesiyle. 1'in altına inmez. */
   private sharpen() {
     const touch = this.touch;
     const own = Math.min(window.devicePixelRatio || 1, 2);
@@ -693,12 +662,10 @@ export class Stage {
     this.buffer?.dispose();
     const rt = new THREE.WebGLRenderTarget(width, height, { samples: touch ? 2 : 4, colorSpace: THREE.SRGBColorSpace });
     rt.texture.internalFormat = 'RGBA8';
-    // three, ton eşlemesini ve sRGB çıkışını yalnızca ekrana ya da bu işareti taşıyan hedefe uygular
     (rt as THREE.WebGLRenderTarget & { isXRRenderTarget: boolean }).isXRRenderTarget = true;
     this.buffer = rt;
   }
 
-  /** Her ekran karesinde, sayfa kaydırıldıktan hemen sonra World tarafından çağrılır. */
   frame(t: number) {
     if (!this.live || !this.buffer || document.hidden) return;
     const now = performance.now();
@@ -709,8 +676,6 @@ export class Stage {
     const s = this.spin;
     const calm0 = this.reduced();
     const busy = now < this.busyUntil || scrub.held || !!this.glass?.moving || !!this.swap || s.drag || Math.abs(s.vel) > 0.05 || (!calm0 && !this.touch && (this.now?.sway ?? 0) > 0.05 && window.scrollY < this.h) || this.intro < 1;
-    // telefon sahnede değilken ve sayfa dururken zeminde yalnızca ağır bir ışık gezer. Kaydırırken her kare
-    // çizilir: yoksa üst camdaki kırılma ve ışık, akan sayfanın gerisinde kesik kesik kalır
     const still = !!this.now && Math.abs(this.now.y) > 1.3 && !this.zoom.near && !this.glass?.moving && !scrub.held;
     if (!busy && t - this.last < (still && this.touch ? 62 : 31)) return;
     if (this.retune && !busy) {
@@ -729,11 +694,10 @@ export class Stage {
     const zoom = this.zoom.place(h);
     const posed = this.drawn && this.place(dt);
     const at = this.now;
-    this.backdrop.update(dt, w, h, [(0.5 + (at?.x ?? 0)) * w, (0.5 - (at ? at.y - at.ay * at.h : 0)) * this.page], calm);
+    this.backdrop.update(dt, w, h, [(0.5 + (at?.x ?? 0)) * w, (0.5 - (at ? at.y - at.ay * at.h : 0)) * this.page]);
     this.chrome?.update(dt, w, h, calm, this.pointer.sx, this.word ? fadeOf(this.word) : 1);
     this.phones.visible = posed;
     if (posed && this.facing()) this.paintScreen(now);
-    // değişmeyen sahne yeniden çizilmez; saklanan kare kullanılır
     const key = posed || zoom !== 'none' || this.chrome?.mesh.visible ? this.signature(zoom !== 'none') : '-';
     const look = `${key}|${this.backdrop.key}|${this.buffer.width}`;
     const same = look === this.painted;
@@ -753,7 +717,6 @@ export class Stage {
   }
 
   private plain: THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial> | null = null;
-  /** Saydamlık azaltılmışsa cam katmanı yoktur; kare doğrudan basılır. */
   private blit(map: THREE.Texture) {
     this.plain ??= new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({
       depthTest: false,
@@ -767,15 +730,9 @@ export class Stage {
   }
 
   private sum = 0;
-  /** Yeni çözünürlük sayfa durunca uygulanır: tuvali kaydırırken yeniden ayırmak 70-100 ms'lik bir takılma yapıyordu. */
   private retune = false;
-  /** Son düşürmeden önceki ortalama kare süresi; düşürmek işe yaramadıysa karar geri alınır. */
   private before = 0;
   private fixed = false;
-  /**
-   * Cihaz sürekli yetişemiyorsa çözünürlüğü hafifçe düşürür. Pil tasarrufunda tarayıcı kareyi 30'a
-   * sabitler; orada düşürmek hızlandırmaz, yalnızca görüntüyü bozar. Bu yüzden sonuç ölçülür.
-   */
   private adapt(ms: number, now: number) {
     if (this.fixed || this.retune || now - this.readyAt < 2500 || ms > 250) return;
     this.frames++;
@@ -813,7 +770,6 @@ export class Stage {
 
   private toCam = new THREE.Vector3();
   private front = new THREE.Vector3();
-  /** Ekran kameraya bakıyor mu; arkası dönükken ekranı çizip GPU'ya yüklemeye gerek yok. */
   private facing() {
     const root = this.units.find((u) => u.color.id === this.active)?.root;
     if (!root) return false;
@@ -826,7 +782,6 @@ export class Stage {
     if (!goal || !this.units.length) return false;
     const calm = this.reduced();
     const k = calm || !this.now || !dt ? 1 : 1 - Math.exp(-9 * dt);
-    // ekran dışından ekran dışına: aradan geçmeden yer değiştir
     if (!this.now || Math.abs(goal.y - this.now.y) > 2.3 || across(this.now, goal)) this.now = goal;
     else for (const p of Object.keys(goal) as (keyof Pose)[]) this.now[p] = lerp(this.now[p], goal[p], k);
     const p = this.now;
@@ -835,7 +790,6 @@ export class Stage {
     this.intro = calm ? 1 : Math.min(1, this.intro + dt / 1.5);
     const rise = (1 - this.intro) ** 4;
 
-    // imleç ve sürükleme
     const ptr = this.pointer;
     const close = p.h > 1.6 && p.explode < 0.05;
     if (this.shells[0]?.visible !== close) {
@@ -871,15 +825,12 @@ export class Stage {
     const sway = calm ? 0 : Math.sin(time * 0.55) * 0.1 * p.sway;
     const bob = calm || this.touch ? 0 : Math.sin(time * 0.9) * 0.006 * p.tilt;
     const viewW = VIEW_H * this.camera.aspect;
-    // sayfa oranlarını tuvale çevir: birim yükseklik ve sayfa ortasının tuvaldeki yeri
     const unit = VIEW_H * (this.page / this.h);
     const lift = (VIEW_H - unit) / 2;
-    // dar ekranda telefonlar iskambil gibi üst üste biner, seçili olan öne çıkar
     const size = p.h * unit;
     const gap = Math.min(0.58, (viewW * 0.9 - 0.52 * size) / (3 * size));
     const front = this.units.findIndex((u) => u.color.id === this.active);
 
-    // sıralama yalnızca telefonlar uzaktayken açılır; yakın çekime diğerleri karışmaz
     const row = smooth((p.lineup - 0.3) / 0.7);
     this.units.forEach((u, i) => {
       const on = u.color.id === this.active;

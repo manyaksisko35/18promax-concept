@@ -62,14 +62,13 @@ export default function Highlights() {
   });
 
   return (
-    <section id="one-cikan" className="highlights" ref={box} data-glow="0" data-beam="0.5">
+    <section id="one-cikan" className="highlights" ref={box} data-glow="0">
       <h2 className="reveal">Öne çıkanlara göz at.</h2>
       <ul className="rail" ref={rail} tabIndex={0} aria-label="Öne çıkanlar" data-lenis-prevent-horizontal onPointerDown={() => setPaused(true)}>
         {CARDS.map((c, i) => (
           <li key={c.id} className={i === at ? 'is-on' : ''}>
             <picture>
               <source media="(max-aspect-ratio: 9/10)" srcSet={`/highlights/${c.id}-m.webp`} />
-              {/* Sahnenin kendi kareleri; boyutları hazır olduğu için ek işleme gerek yok */}
               <img src={`/highlights/${c.id}.webp`} alt={c.alt} loading="lazy" decoding="async" width={1600} height={900} />
             </picture>
             <p>{c.lines[0]}<br />{c.lines[1]}</p>

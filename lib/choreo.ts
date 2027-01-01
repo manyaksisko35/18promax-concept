@@ -1,8 +1,3 @@
-/**
- * Telefonun koreografisi. Her anahtar kare bir bölüme bağlıdır; konumlar ekran oranı cinsindendir.
- * (ax, ay): telefonun üzerinde sabitlenen nokta (telefon boyu = 1), (x, y): o noktanın ekrandaki yeri (merkez = 0).
- * h: telefon boyunun ekran yüksekliğine oranı.
- */
 export type Pose = {
   ax: number;
   ay: number;
@@ -15,7 +10,6 @@ export type Pose = {
   explode: number;
   lineup: number;
   tilt: number;
-  /** Girişte telefonun ağır ağır dönmesi. */
   sway: number;
 };
 
@@ -23,14 +17,11 @@ const pose = (p: Partial<Pose>): Pose => ({
   ax: 0, ay: 0, x: 0, y: 0, h: 0.8, rx: 0, ry: 0, rz: 0, explode: 0, lineup: 0, tilt: 1, sway: 0, ...p,
 });
 
-/** Telefonu iki DOM kutusunun arasındaki boşluğa sığdırır; slack: gereken yükseklik / telefon boyu. */
 export type Fit = { top?: string; bottom: string; slack: number; tallOnly?: boolean };
-/** below: dikey ekranda telefonun üst kenarı, bölümdeki yazı kutusunun hemen altına oturur. */
 export type Key = { id: string; at: number; off?: number; below?: boolean; on?: string; fit?: Fit; wide: Pose; tall: Pose };
 const same = (p: Partial<Pose>, tall: Partial<Pose> = {}) => ({ wide: pose(p), tall: pose({ ...p, ...tall }) });
 
 const PI = Math.PI;
-/** Ana kameranın telefon üzerindeki yeri. */
 const LENS = { ax: 0.1508, ay: 0.2938 };
 
 const lens = same({ ...LENS, x: -0.2, y: -0.03, h: 5.6, rx: 0.05, ry: PI - 0.06, tilt: 0.35 }, { x: 0, y: 0.23, h: 3.1 });
@@ -47,10 +38,6 @@ const ABOVE: Fit = { bottom: '.copy', slack: 1.3, tallOnly: true };
 const AWAY = { y: 1.4, h: 0.5, ry: PI };
 const BELOW = { y: -1.4, h: 0.5, ry: PI * 0.3 };
 
-/**
- * at: bölümün içeriği görünürkenki ilerleme (0..1); geçişler iki bölüm arasında, yazılar sönükken olur (LEAVE, ARRIVE).
- * off: ekran boyu cinsinden ek kaydırma. Ekran dışındaki AWAY -> BELOW arası telefon görünmeden yer değiştirir.
- */
 export const KEYS: Key[] = [
   { id: 'giris', at: 0, on: '.hero-word', ...same({ h: 0.9, rx: 1.4, ry: PI, rz: PI / 2, tilt: 0.3, sway: 1 }, { rx: 0.03, ry: PI + 1.34, rz: 0 }) },
   { id: 'giris', at: 0, off: 0.34, on: '.hero-word', ...same({ h: 0.9, rx: 1.4, ry: PI, rz: PI / 2, tilt: 0.3, sway: 1 }, { rx: 0.03, ry: PI + 1.34, rz: 0 }) },

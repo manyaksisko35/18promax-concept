@@ -1,7 +1,6 @@
 import { ClockFace, panelMask } from './clockface';
 import { clamp01, lerp, smooth } from './scroll';
 
-/** Telefonun ekranı: 942 × 2048'lik canlı bir canvas. Saat gerçek, etkinlikler gerçekten çalışıyor. */
 export const SCREEN_W = 942;
 export const SCREEN_H = 2048;
 
@@ -14,7 +13,6 @@ export type ScreenState = {
   siri: SiriLine | null;
 };
 
-/** Sayfayla aynı yazı tipi: Safari'de SF Pro, diğerlerinde Inter. */
 let face = '';
 const CX = SCREEN_W / 2;
 const ISLAND = { y: 31, w: 212, h: 78 };
@@ -32,7 +30,6 @@ type Ctx = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
 
 function rr(x: Ctx, l: number, t: number, w: number, h: number, r: number) {
   x.beginPath();
-  // açılıp kapanırken ara boyutlar eksiye düşebilir; eksi yarıçap tarayıcıda hata fırlatır
   x.roundRect(l, t, Math.max(0, w), Math.max(0, h), Math.max(0, Math.min(r, w / 2, h / 2)));
 }
 
@@ -77,7 +74,6 @@ export class PhoneScreen {
   private last = 0;
 
   constructor() {
-    // telefonda ekran en çok ~700 piksel genişlikte görünür; küçük doku GPU'ya çok daha hızlı gider
     const k = this.touch ? 0.75 : 1;
     const w = Math.round(SCREEN_W * k);
     const h = Math.round(SCREEN_H * k);
@@ -96,10 +92,6 @@ export class PhoneScreen {
     });
   }
 
-  /**
-   * Son çizilen ekran. ImageBitmap, GPU'dan hiç çıkmadan dokuya kopyalanır: telefonda 34 ms yerine 5 ms.
-   * Her çizim tuvali baştan boyadığı için tuvalin boşalması sorun olmaz.
-   */
   grab(): HTMLCanvasElement | ImageBitmap {
     return 'transferToImageBitmap' in this.canvas ? this.canvas.transferToImageBitmap() : this.canvas;
   }
@@ -117,14 +109,12 @@ export class PhoneScreen {
   }
 
   set(patch: Partial<ScreenState>) {
-    // kaydırma aynı kipi defalarca bildirir; değişmeyen ekranı çizip GPU'ya yüklemek kareyi üç katına çıkarıyordu
     if ((Object.keys(patch) as (keyof ScreenState)[]).every((k) => patch[k] === this.state[k])) return;
     if (patch.siri && patch.siri !== this.state.siri) this.siriStart = performance.now();
     this.state = { ...this.state, ...patch };
     this.dirty = true;
   }
 
-  /** Çizim yapıldıysa true döner; böylece doku yalnızca gerektiğinde GPU'ya yüklenir. */
   update(now: number): boolean {
     const dt = Math.min(0.05, (now - this.last) / 1000 || 0.016);
     const minute = new Date().getMinutes();
@@ -150,7 +140,6 @@ export class PhoneScreen {
     this.island.w = px(this.island.w, on ? size[0] : ISLAND.w);
     this.island.h = px(this.island.h, on ? size[1] : ISLAND.h);
 
-    // dokuyu GPU'ya yüklemek pahalı: duran ekran hiç, canlı ekran telefonda saniyede 15 kez yenilenir
     const live = w.island > 0.01 || (w.siri > 0.01 && now - this.siriStart < 9000);
     const due = now - this.last > (moving ? (this.touch ? 32 : 24) : this.touch ? 66 : 40);
     if (!(this.dirty || minute !== this.lastMinute || ((moving || live) && due))) {
@@ -202,7 +191,6 @@ export class PhoneScreen {
       x.fillText(hhmm(new Date()), 165, 86);
     }
     x.globalAlpha = Math.max(0, a);
-    // sinyal, Wi-Fi, pil
     const r = SCREEN_W - 70;
     for (let i = 0; i < 4; i++) {
       const h = 11 + i * 6;
@@ -236,7 +224,6 @@ export class PhoneScreen {
     x.font = font(48, 620);
     x.fillText(dayName.format(d), CX, 228);
 
-    // uzun cam rakamlar; ada açılınca panelin arkasına doğru iner
     x.save();
     x.clip(this.panel, 'evenodd');
     x.globalAlpha = alpha * (1 - this.weights.charge);
@@ -248,7 +235,6 @@ export class PhoneScreen {
       this.glass(70, SCREEN_H - 230, 128, 128, 64);
       this.glass(SCREEN_W - 198, SCREEN_H - 230, 128, 128, 64);
       x.fillStyle = this.ink(0.95);
-      // fener
       const fx = 134;
       const fy = SCREEN_H - 166;
       rr(x, fx - 15, fy - 36, 30, 12, 4);
@@ -262,7 +248,6 @@ export class PhoneScreen {
       x.lineTo(fx - 9, fy - 6);
       x.closePath();
       x.fill();
-      // kamera
       const cx = SCREEN_W - 134;
       x.lineWidth = 7;
       x.strokeStyle = this.ink(0.95);
@@ -328,7 +313,6 @@ export class PhoneScreen {
     x.font = font(34, 550);
     x.fillStyle = this.ink(0.78);
     x.fillText(this.state.charge.sub, CX, y + 94);
-    // şimşek
     x.fillStyle = '#34d158';
     x.beginPath();
     x.moveTo(CX + 10, y - 176);
@@ -351,7 +335,6 @@ export class PhoneScreen {
     const line = this.state.siri;
     const t = (now - this.siriStart) / 1000;
 
-    // altta nefes alan ışık
     const by = SCREEN_H - 190;
     const hue = ['#ff7ab8', '#8f7bff', '#47c8ff', '#ffb35c'];
     hue.forEach((c, i) => {

@@ -10,11 +10,11 @@ iPhone 18 Pro Max için kaydırdıkça ilerleyen, liquid glass arayüzlü 3D ür
 
 - **Siyah stüdyo:** sade zemin, üstünden ışık geçen krom MAX harfleri ve kaydırmalı öne çıkanlar.
 - **Tek telefon, bütün sayfa:** aynı 3D model bölümden bölüme taşınır, döner, dört renge ayrılır ve parçalarına açılır.
-- **Liquid glass:** menü, düğme ve panellerin tamamı 3D sahnede çizilen gerçek mercekler. Arkalarındaki telefonu ve duvar kağıdını kenarlarında sıkıştırıp büker, seçim baloncukları sıvı gibi kayar. Menüye ve sekmelere iOS'taki gibi basılı tutup baloncuğu sağa sola sürükleyebilirsin.
+- **Liquid glass:** menü, düğmeler ve telefonun üstündeki paneller 3D sahnede çizilen gerçek mercekler. Arkalarındaki telefonu ve duvar kağıdını kenarlarında sıkıştırıp büker, seçim baloncukları sıvı gibi kayar. Menüye ve sekmelere iOS'taki gibi basılı tutup baloncuğu sağa sola sürükleyebilirsin.
 - **Hareketli diyafram:** ƒ/1.48 ile ƒ/4.0 arasında lensin kanatları kapanır, vizördeki ışıklar da ona göre küçülür.
 - **0,5x ile 8x zoom:** Galata Kulesi'nin penceresine kadar kaydırılır.
 - **Canlı ekran:** uzun cam rakamlar duvar kağıdının arkasına giriyor (derinlik efekti); ziyaretçinin kendi saati ve tarihi, Dynamic Island etkinlikleri, şarj halkası ve Siri konuşmaları çalışır.
-- **Renk seçince her şey değişir:** telefon, duvar kağıdı ve sayfadaki stüdyo ışığı.
+- **Renk seçince her şey değişir:** telefon, duvar kağıdı ve telefonun arkasındaki ışık.
 - **Kendininkini kur:** renk ve kapasiteye göre güncel fiyat, telefonda artırılmış gerçeklik görünümü.
 - **Tur:** sayfayı kendi kendine gezdirir, dokununca durur.
 
@@ -42,7 +42,7 @@ Site `http://localhost:3000` adresinde açılır. Yayın derlemesi için `npm ru
 | `lib/fade.ts` | Bölümler arası yerinde geçiş |
 | `lib/chrome.ts`, `lib/view.ts` | Krom harfler ve zoom manzarası |
 | `lib/clockface.ts` | Cam saat ve derinlik efekti |
-| `lib/backdrop.ts` | Siyah zemin ve stüdyo ışığı |
+| `lib/backdrop.ts` | Siyah zemin ve telefonun arkasındaki ışık |
 | `lib/data.ts` | Teknik veriler, fiyatlar ve karşılaştırmalar |
 | `art/` | Zoom manzarasının vektör kaynağı |
 | `public/` | Model, duvar kağıtları, AR dosyaları |
