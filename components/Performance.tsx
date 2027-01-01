@@ -10,9 +10,10 @@ export default function Performance() {
   const [step, setStep] = useState(0);
   useProgress(sec, (p) => setStep(Math.min(LAYERS.length - 1, Math.max(0, Math.floor((p - 0.22) * 6.6)))));
   return (
-    <section id="performans" className="sec" ref={sec} style={{ height: '340svh' }} data-enter="0.4" data-dim="0.16">
+    <section id="performans" className="sec" ref={sec} style={{ height: '340svh' }} data-enter="0.4" data-glow="0.5" data-beam="0.4">
       <div className="pin split is-left perf">
         <div className="copy">
+          <p className="eyebrow">Performans</p>
           <h2>A20 Pro, buharla serinliyor.</h2>
           <Glass className="layers-box">
           <ol className="layers">

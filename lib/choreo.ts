@@ -15,16 +15,18 @@ export type Pose = {
   explode: number;
   lineup: number;
   tilt: number;
+  /** Girişte telefonun ağır ağır dönmesi. */
+  sway: number;
 };
 
 const pose = (p: Partial<Pose>): Pose => ({
-  ax: 0, ay: 0, x: 0, y: 0, h: 0.8, rx: 0, ry: 0, rz: 0, explode: 0, lineup: 0, tilt: 1, ...p,
+  ax: 0, ay: 0, x: 0, y: 0, h: 0.8, rx: 0, ry: 0, rz: 0, explode: 0, lineup: 0, tilt: 1, sway: 0, ...p,
 });
 
 /** Telefonu iki DOM kutusunun arasındaki boşluğa sığdırır; slack: gereken yükseklik / telefon boyu. */
 export type Fit = { top?: string; bottom: string; slack: number; tallOnly?: boolean };
 /** below: dikey ekranda telefonun üst kenarı, bölümdeki yazı kutusunun hemen altına oturur. */
-export type Key = { id: string; at: number; off?: number; below?: boolean; fit?: Fit; wide: Pose; tall: Pose };
+export type Key = { id: string; at: number; off?: number; below?: boolean; on?: string; fit?: Fit; wide: Pose; tall: Pose };
 const same = (p: Partial<Pose>, tall: Partial<Pose> = {}) => ({ wide: pose(p), tall: pose({ ...p, ...tall }) });
 
 const PI = Math.PI;
@@ -43,7 +45,9 @@ const ROW: Fit = { top: '.head-c', bottom: '.design-foot', slack: 1.2 };
 const ABOVE: Fit = { bottom: '.copy', slack: 1.3, tallOnly: true };
 
 export const KEYS: Key[] = [
-  { id: 'giris', at: 0, ...same({ ay: 0.5, x: 0, y: 0.13, h: 1.12, rx: -0.3, ry: -0.24, rz: 0.03 }, { y: 0.16, h: 0.8, ry: -0.2 }) },
+  { id: 'giris', at: 0, on: '.hero-word', ...same({ h: 0.9, rx: 1.24, ry: PI, rz: PI / 2, tilt: 0.4, sway: 1 }, { rx: 0.05, ry: PI - 1.22, rz: 0 }) },
+  { id: 'one-cikan', at: 0, off: -0.5, ...same({ y: 1.5, h: 0.8, rx: 0.5, ry: PI, rz: PI / 2 }, { rx: 0.1, ry: PI - 0.3, rz: 0, h: 0.5 }) },
+  { id: 'tasarim', at: 0, off: -0.95, ...same({ y: -1.4, h: 0.7, ry: PI * 0.3 }, { h: 0.45 }) },
   { id: 'tasarim', at: 0, off: -0.35, ...same({ x: 0, y: -0.02, h: 0.78, rx: 0.04, ry: PI * 0.55 }, { h: 0.5, y: 0.02 }) },
   { id: 'tasarim', at: 0.3, fit: ROW, ...lineup },
   { id: 'tasarim', at: 1, fit: ROW, ...lineup },

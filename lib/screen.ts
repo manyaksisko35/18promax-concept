@@ -14,7 +14,7 @@ export type ScreenState = {
   siri: SiriLine | null;
 };
 
-const FONT = '"Mona Sans Variable", system-ui, sans-serif';
+const FONT = '"Inter Variable", system-ui, sans-serif';
 const CX = SCREEN_W / 2;
 const ISLAND = { y: 31, w: 212, h: 78 };
 const TIMER_LEN = 12 * 60;

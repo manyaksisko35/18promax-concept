@@ -71,9 +71,10 @@ export default function Aperture() {
 
   const now = STOPS[stop];
   return (
-    <section id="diyafram" className="sec" ref={sec} style={{ height: '420svh' }} data-dim="0.05">
+    <section id="diyafram" className="sec" ref={sec} style={{ height: '420svh' }} data-glow="0">
       <div className="pin split aperture">
         <Glass className="panel">
+          <p className="eyebrow">Pro kamera</p>
           <h2>Bu telefonun diyaframı gerçekten kapanıyor.</h2>
           <p className="lead">48 MP Fusion Ana kameranın içindeki kanatlar hareket ediyor. Kaydır, hem lensi hem ışıkları izle.</p>
           <figure className="finder">

@@ -29,10 +29,11 @@ export default function Zoom() {
 
   const now = LENSES[lens];
   return (
-    <section id="zoom" className="sec" ref={sec} style={{ height: '420svh' }} data-dim="0">
+    <section id="zoom" className="sec" ref={sec} style={{ height: '420svh' }} data-glow="0">
       <div className="pin zoom">
         <ZoomScene ref={svg} />
         <header className="zoom-head">
+          <p className="eyebrow">Pro kamera</p>
           <h2>0,5’ten 8 kata, hepsi optik kalitede.</h2>
           <p>{lens < 4 ? 'Kulenin penceresine doğru kaydır.' : 'Penceredeki de seni izliyormuş.'}</p>
         </header>

@@ -47,10 +47,11 @@ export default function Siri() {
   }, [play]);
 
   return (
-    <section id="siri" className="sec" ref={sec} style={{ height: '220svh' }} data-enter="0.3" data-dim="0.12">
+    <section id="siri" className="sec" ref={sec} style={{ height: '220svh' }} data-enter="0.3" data-glow="0.75" data-beam="0.5">
       <div className="pin split siri">
         <div className="copy">
-          <h2>Siri AI. Sor, istersen yapsın.</h2>
+          <p className="eyebrow">Siri AI</p>
+          <h2>Sor. İstersen yapsın.</h2>
           <p className="lead">Türkçe konuşuyor ve uygulamalarının içinde iş görüyor. Birini seç, telefonda izle.</p>
           <div className="talks" role="group" aria-label="Örnek konuşmalar">
             {TALKS.map((t, i) => (

@@ -7,11 +7,12 @@ import { colorById, useColor } from '@/lib/color';
 export default function Design() {
   const color = colorById(useColor());
   return (
-    <section id="tasarim" className="sec" style={{ height: '230svh' }} data-enter="0.35" data-dim="0.05">
+    <section id="tasarim" className="sec" style={{ height: '230svh' }} data-enter="0.35" data-glow="0.5">
       <div className="pin design">
         <header className="head-c">
+          <p className="eyebrow">Tasarım</p>
           <h2>Tek blok alüminyum. Dört renk.</h2>
-          <p className="lead">Rengi değiştir; telefonla birlikte bütün sayfa değişsin.</p>
+          <p className="lead">Bir renk seç, bütün sayfada telefon ona dönsün.</p>
         </header>
         <div className="design-foot">
           <Glass kind="bar" className="dock">

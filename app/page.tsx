@@ -4,6 +4,7 @@ import Build from '@/components/Build';
 import Compare from '@/components/Compare';
 import Design from '@/components/Design';
 import Hero from '@/components/Hero';
+import Highlights from '@/components/Highlights';
 import Island from '@/components/Island';
 import Nav from '@/components/Nav';
 import Performance from '@/components/Performance';
@@ -20,6 +21,7 @@ export default function Home() {
       <Nav />
       <main>
         <Hero />
+        <Highlights />
         <Design />
         <Aperture />
         <Zoom />

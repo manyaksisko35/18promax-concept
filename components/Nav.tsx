@@ -1,9 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { Menu, X } from 'lucide-react';
 import Glass from './Glass';
-import Swatches from './Swatches';
 import { NAV } from '@/lib/data';
 import { scrollToId, scrollToY, stopTour, useTouring } from '@/lib/scroll';
 
@@ -88,7 +86,7 @@ export default function Nav() {
             scrollToY(0);
           }}
         >
-          18 Pro Max
+          iPhone 18 Pro Max
         </a>
         <ul className="nav-links" ref={list} data-scrub="x">
           <span ref={bubble} className="nav-bubble" aria-hidden="true" />
@@ -100,10 +98,10 @@ export default function Nav() {
             </li>
           ))}
         </ul>
-        <Swatches small />
         <button ref={toggle} type="button" className="nav-toggle" data-hold-opens="nav-sheet" aria-expanded={open} aria-controls="nav-sheet" aria-label={open ? 'Menüyü kapat' : 'Menüyü aç'} onClick={() => setOpen((v) => !v)}>
-          {open ? <X size={20} /> : <Menu size={20} />}
+          {open ? 'Kapat' : 'Keşfet'}
         </button>
+        <a href="#olustur" className="btn blue nav-buy" onClick={(e) => go(e, 'olustur')}>Satın Al</a>
       </Glass>
       {open && (
         <Glass over className="nav-sheet" id="nav-sheet" data-scrub="y">

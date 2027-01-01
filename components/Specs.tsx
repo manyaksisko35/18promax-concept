@@ -4,9 +4,9 @@ import { APPLE, SPECS } from '@/lib/data';
 export default function Specs() {
   return (
     <>
-      <section id="teknik" className="flow" data-dim="0.22">
+      <section id="teknik" className="flow" data-glow="0" data-beam="0.55">
         <div className="wrap">
-          <h2>Teknik özellikler</h2>
+          <h2 className="reveal">Teknik özellikler</h2>
           <div className="specs">
             {SPECS.map((g) => (
               <Glass key={g.title} className="spec">
@@ -21,7 +21,7 @@ export default function Specs() {
           </div>
         </div>
       </section>
-      <footer className="foot" data-dim="0.8">
+      <footer className="foot">
         <div className="wrap">
           <p>
             <strong>Bu bir hayran konseptidir; Apple ile bağlantısı yoktur.</strong> Özellikler ve fiyatlar{' '}

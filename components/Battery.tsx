@@ -35,11 +35,12 @@ export default function Battery() {
   }, [on]);
   const start = minute === null ? null : minute * 60000;
   return (
-    <section id="pil" className="sec" style={{ height: '230svh' }} data-enter="0.3" data-dim="0.12">
+    <section id="pil" className="sec" style={{ height: '230svh' }} data-enter="0.3" data-glow="0.75" data-beam="0.45">
       <div className="pin split is-left battery">
         <div className="copy">
+          <p className="eyebrow">Pil ömrü</p>
           <h2>
-            <span className="big">43 saat</span> video. Tek şarjla.
+            43 saat video. Tek şarjla.
           </h2>
           <Glass className="card">
             <div className="segs" data-scrub="x" role="group" aria-label="Şarj senaryosu" style={{ '--i': on, '--n': 3 } as React.CSSProperties}>

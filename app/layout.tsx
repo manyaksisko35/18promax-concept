@@ -1,3 +1,4 @@
+import '@fontsource-variable/inter/opsz.css';
 import '@fontsource-variable/mona-sans/wdth.css';
 import './globals.css';
 import type { Metadata, Viewport } from 'next';
@@ -14,7 +15,7 @@ export const metadata: Metadata = {
   twitter: { card: 'summary_large_image', title, description },
 };
 
-export const viewport: Viewport = { themeColor: '#1a0b0f', viewportFit: 'cover' };
+export const viewport: Viewport = { themeColor: '#000000', viewportFit: 'cover' };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (

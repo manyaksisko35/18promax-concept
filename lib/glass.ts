@@ -1,5 +1,4 @@
 import * as THREE from 'three';
-import { colorById, getColor } from './color';
 import { glasses, type GlassEntry, type GlassKind } from './registry';
 import { scrub } from './scrub';
 
@@ -90,11 +89,12 @@ void main() {
   c = mix(c, tint, body);
   float l = dot(c, LUM);
   float lt = dot(tint, LUM);
-  float cap = mix(0.44, 0.74, light);
+  float cap = mix(0.35, 0.74, light);
   float goal = light > 0.5 ? max(l, cap - (cap - l) * 0.2) : min(l, cap + (l - cap) * 0.3);
   float need = clamp((l - goal) / (l - lt + (l > lt ? 1e-3 : -1e-3)), 0.0, 1.0);
   c = mix(c, tint, need * (1.0 - 0.75 * smoothstep(0.2, 0.8, t)));
-  c += lit * mix(0.07, 0.1, light) + press * 0.05;
+  // siyah zeminde cam, çok hafif bir aydınlıkla ayrılır
+  c += vec3(0.062, 0.062, 0.067) + lit * 0.07 + press * 0.05;
 
   if (lensP.y > 0.01) {
     c *= 1.0 - smoothstep(12.0, 0.0, z.z) * (1.0 - bin) * lensP.y * mix(0.12, 0.2, lensP.z);
@@ -103,7 +103,7 @@ void main() {
     c += bl * lensP.y * (0.05 + (0.32 + 0.4 * lensP.z) * pow(abs(dot(z.xy, LAMP)), 3.0));
   }
   float line = smoothstep(-0.2, 0.6, h) * (1.0 - smoothstep(0.7, 1.7, h)) * inside * (1.0 - lift);
-  c += line * (0.015 + 0.42 * pow(abs(dot(s.xy, LAMP)), 5.0));
+  c += line * (0.07 + 0.42 * pow(abs(dot(s.xy, LAMP)), 5.0));
   gl_FragColor = vec4(clamp(c, 0.0, 1.0), 1.0) * alpha;
 }`;
 
@@ -155,12 +155,11 @@ export class GlassLayer {
   private rtKey = '';
   private states = new WeakMap<HTMLElement, State>();
   private view = new THREE.Vector2(1, 1);
-  private tint = new THREE.Vector3();
-  private light = colorById(getColor()).light ? 1 : 0;
+  private tint = new THREE.Vector3(0.085, 0.085, 0.092);
   private pressed: Element | null = null;
   private edge = document.querySelector<HTMLCanvasElement>('.scroll-edge');
   private edgeOn = false;
-  private flows = [...document.querySelectorAll<HTMLElement>('.flow, .foot, .hero-foot')];
+  private flows = [...document.querySelectorAll<HTMLElement>('.flow, .foot, .highlights, .hero-title, .hero-cta')];
   private pins = [...document.querySelectorAll<HTMLElement>('.pin')];
   private bar = document.querySelector<HTMLElement>('.nav-bar');
   private off: () => void;
@@ -247,7 +246,7 @@ export class GlassLayer {
   }
 
   /** Sahne dokusunu ekrana basar ve üstüne camları çizer. */
-  render(frame: THREE.Texture, dt: number, w: number, h: number, zoomed: boolean) {
+  render(frame: THREE.Texture, dt: number, w: number, h: number) {
     this.fit(w, h);
     const [silk, a, soft, b, mist] = this.rts;
     this.view.set(w, h);
@@ -259,9 +258,6 @@ export class GlassLayer {
     this.copy.uniforms.src.value = frame;
     this.pass(this.copy, null);
 
-    const c = colorById(getColor());
-    this.light += ((c.light ? 1 : 0) - this.light) * (1 - Math.exp(-7 * dt));
-    this.tint.set(c.id === 'black' ? 0.045 : 0.1, 0.03, 0.045).lerp(c.id === 'silver' ? SILVER : GLACIER, this.light);
     const u = this.glass.uniforms;
     u.frame.value = frame;
     u.silk.value = silk.texture;
@@ -274,13 +270,10 @@ export class GlassLayer {
     const k = src.width / w;
     const later: { g: GlassEntry; r: DOMRect }[] = [];
     for (const g of glasses) {
-      if (this.touch && g.node.closest('.flow')) continue;
+      if (this.touch && g.node.closest('.flow, .highlights')) continue;
       const r = g.node.getBoundingClientRect();
       if (r.width < 8 || r.bottom < -PAD || r.top > h + PAD) continue;
-      const nav = !!g.node.closest('.nav');
-      const dark = g.node.classList.contains('zoom-card') || (nav && zoomed);
-      if (dark !== g.node.classList.contains('on-dark')) g.node.classList.toggle('on-dark', dark);
-      this.draw(g, r, dt, calm, dark);
+      this.draw(g, r, dt, calm);
       if (g.over) later.push({ g, r });
     }
 
@@ -318,7 +311,7 @@ export class GlassLayer {
     ctx?.drawImage(this.gl.domElement, Math.round(x * k), Math.round(y * k), pw, ph, 0, 0, pw, ph);
   }
 
-  private draw(g: GlassEntry, r: DOMRect, dt: number, calm: boolean, dark: boolean) {
+  private draw(g: GlassEntry, r: DOMRect, dt: number, calm: boolean) {
     let s = this.states.get(g.node);
     if (!s) {
       s = { lens: null, on: 0, lift: 0, squash: spring(), press: 0, key: '', rad: 0, pick: null, pickRad: 0 };
@@ -379,9 +372,7 @@ export class GlassLayer {
     u.frost.value = look.frost;
     u.curve.value = look.curve;
     u.body.value = look.body;
-    u.light.value = dark ? 0 : this.light;
-    if (dark) u.tint.value.set(0.07, 0.055, 0.17);
-    else u.tint.value.copy(this.tint);
+    u.tint.value.copy(this.tint);
     u.press.value = s.press;
     u.lit.value = g.node.getAttribute('aria-pressed') === 'true' ? 1 : 0;
     if (s.lens && s.on > 0.01) {
@@ -401,5 +392,3 @@ export class GlassLayer {
     this.pass(this.glass, null);
   }
 }
-const SILVER = new THREE.Vector3(0.97, 0.965, 0.95);
-const GLACIER = new THREE.Vector3(0.93, 0.955, 1);

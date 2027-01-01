@@ -61,13 +61,17 @@ export function startScrub() {
     document.documentElement.classList.remove('is-scrubbing');
   };
   /** Sürükleme bitince tarayıcının kendi tıklaması ikinci bir seçim yapmasın. */
-  const swallow = () => {
+  const swallow = (then?: () => void) => {
     const stop = (e: Event) => {
       e.preventDefault();
       e.stopPropagation();
     };
     window.addEventListener('click', stop, { capture: true, once: true });
-    window.setTimeout(() => window.removeEventListener('click', stop, { capture: true }), 80);
+    // touchend, yeni başlayan yumuşak kaydırmayı durdurur; seçim bu yüzden ondan sonra uygulanır
+    window.setTimeout(() => {
+      window.removeEventListener('click', stop, { capture: true });
+      then?.();
+    }, 50);
   };
 
   const down = (e: PointerEvent) => {
@@ -123,8 +127,7 @@ export function startScrub() {
       const r = scrub.box!.getBoundingClientRect();
       const away = Math.max(r.left - scrub.x, scrub.x - r.right, r.top - scrub.y, scrub.y - r.bottom);
       reset();
-      if (away < 130) item?.click();
-      swallow();
+      swallow(away < 130 ? () => item?.click() : undefined);
     } else {
       if (opener) swallow();
       reset();

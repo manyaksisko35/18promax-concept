@@ -8,7 +8,7 @@ import { PhoneScreen, type ScreenState } from './screen';
 import { clamp01, lerp, smooth } from './scroll';
 import { Backdrop } from './backdrop';
 import { GlassLayer } from './glass';
-import { Title } from './title';
+import { Chrome } from './chrome';
 import { ZoomView } from './view';
 import { scrub } from './scrub';
 
@@ -105,7 +105,7 @@ export class Stage {
   private h = 1;
   private backdrop: Backdrop;
   private zoom = new ZoomView();
-  private title: Title | null = null;
+  private chrome: Chrome | null = null;
   private glass: GlassLayer | null = null;
   private disposed = false;
   private cleanups: (() => void)[] = [];
@@ -121,11 +121,11 @@ export class Stage {
     this.renderer.toneMappingExposure = 1.08;
     this.renderer.autoClear = false;
     this.camera.position.set(0, 0, CAM_Z);
-    this.backdrop = new Backdrop(reduced);
-    const h1 = document.querySelector<HTMLElement>('.hero-title');
-    if (h1) this.title = new Title(h1);
+    this.backdrop = new Backdrop();
+    const word = document.querySelector<HTMLElement>('.hero-word');
+    if (word) this.chrome = new Chrome(word);
     this.scene.add(this.backdrop.mesh, this.phones);
-    if (this.title) this.scene.add(this.title.mesh);
+    if (this.chrome) this.scene.add(this.chrome.mesh);
     if (!window.matchMedia('(prefers-reduced-transparency: reduce)').matches) this.glass = new GlassLayer(this.renderer, reduced);
     const pmrem = new THREE.PMREMGenerator(this.renderer);
     const room = new RoomEnvironment();
@@ -141,8 +141,8 @@ export class Stage {
     pmrem.dispose();
     const key = new THREE.DirectionalLight('#ffffff', 0.55);
     key.position.set(-5, 6, 1.5);
-    const rim = new THREE.DirectionalLight('#ffffff', 0.7);
-    rim.position.set(4, 1.5, -2);
+    const rim = new THREE.DirectionalLight('#ffffff', 1.5);
+    rim.position.set(4, 2.4, -2);
     this.scene.add(key, rim);
 
     this.screenTex = new THREE.CanvasTexture(this.screen.canvas);
@@ -160,13 +160,13 @@ export class Stage {
 
   /** Yazı tipi hazır olunca başlığı dokuya alıp canlı katmanı açar; o ana kadar sayfa CSS ile görünür. */
   private async start() {
-    await document.fonts.load('700 semi-expanded 60px "Mona Sans Variable"', 'iPhone 18').catch(() => undefined);
+    await document.fonts.load('900 expanded 60px "Mona Sans Variable"', 'MAX').catch(() => undefined);
     await document.fonts.ready;
     if (this.disposed) return;
     const root = document.documentElement;
     root.classList.add('gl');
     if (this.glass) root.classList.add('gl-glass');
-    this.title?.build(this.dpr);
+    this.chrome?.build();
     this.live = true;
     const lost = () => root.classList.remove('gl', 'gl-glass');
     const back = () => {
@@ -186,7 +186,7 @@ export class Stage {
     this.disposed = true;
     this.backdrop.dispose();
     this.zoom.dispose();
-    this.title?.dispose();
+    this.chrome?.dispose();
     this.glass?.dispose();
     this.buffer?.dispose();
     this.cleanups.forEach((f) => f());
@@ -207,7 +207,6 @@ export class Stage {
 
   addWallpaper(id: ColorId, img: HTMLImageElement) {
     this.screen.addWallpaper(id, img);
-    this.backdrop.addWallpaper(id, img);
   }
 
   /** Bir DOM öğesinin üzerinden telefonu parmakla / fareyle döndürür. */
@@ -289,14 +288,14 @@ export class Stage {
     this.w = w;
     this.h = h;
     this.sharpen();
-    if (this.live) this.title?.build(this.dpr);
+    if (this.live) this.chrome?.build();
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
     this.tall = w / h < 0.9;
     this.now = null;
     this.measure();
     this.wake(600);
-    if (this.drawn) void this.zoom.prepare(this.renderer, window.innerWidth, window.innerHeight);
+    if (this.drawn) void this.zoom.prepare(this.renderer);
   }
 
   private measure() {
@@ -307,6 +306,11 @@ export class Stage {
       const top = el.getBoundingClientRect().top + window.scrollY;
       const y = top + k.at * Math.max(0, el.offsetHeight - vh) + (k.off ?? 0) * vh;
       let pose = this.tall ? k.tall : k.wide;
+      if (k.on) {
+        // girişte telefon krom harflerin tam ortasında durur ve onlarla büyür
+        const r = document.querySelector(k.on)?.getBoundingClientRect();
+        if (r) pose = { ...pose, y: 0.5 - (r.top + window.scrollY - top + r.height / 2) / vh, h: ((this.tall ? r.height * 0.94 : r.width * 0.9) / vh) };
+      }
       const copy = this.tall && k.below ? el.querySelector<HTMLElement>('.copy') : null;
       if (copy) pose = { ...pose, y: 0.5 - (copy.offsetTop + copy.offsetHeight + 16) / vh };
       if (k.fit && (this.tall || !k.fit.tallOnly)) {
@@ -376,7 +380,7 @@ export class Stage {
       this.drawn = true;
       this.readyAt = performance.now();
       this.onStatus('ready', 1);
-      window.setTimeout(() => !this.disposed && void this.zoom.prepare(this.renderer, window.innerWidth, window.innerHeight), 1200);
+      window.setTimeout(() => !this.disposed && void this.zoom.prepare(this.renderer), 1200);
     } catch (e) {
       console.warn('3D model yüklenemedi', e);
       if (!this.disposed) this.onStatus('failed', 1);
@@ -547,9 +551,9 @@ export class Stage {
     put(slab(0.27, 0.62, 0.022, 0.018), metal('#34363c', 0.5, 0.6), -0.075, -0.13, 0, core);
     plate(0.22, 0.44, label(440, 880, (x) => {
       x.fillStyle = 'rgba(255,255,255,.92)';
-      x.font = '600 60px "Mona Sans Variable", system-ui';
+      x.font = '600 60px "Inter Variable", system-ui';
       x.fillText('Li‑ion', 24, 96);
-      x.font = '500 34px "Mona Sans Variable", system-ui';
+      x.font = '500 34px "Inter Variable", system-ui';
       x.fillStyle = 'rgba(255,255,255,.6)';
       x.fillText('43 saate kadar video', 24, 150);
       x.fillText('%100 geri dönüştürülmüş kobalt', 24, 820);
@@ -564,9 +568,9 @@ export class Stage {
       gr.addColorStop(1, '#8f9bff');
       x.fillStyle = gr;
       x.textAlign = 'center';
-      x.font = '700 150px "Mona Sans Variable", system-ui';
+      x.font = '700 150px "Inter Variable", system-ui';
       x.fillText('A20', 256, 268);
-      x.font = '600 84px "Mona Sans Variable", system-ui';
+      x.font = '600 84px "Inter Variable", system-ui';
       x.fillText('Pro', 256, 362);
     }), 0.09, 0.325, 0.0198, core);
     put(slab(0.075, 0.13, 0.006, 0.007), metal('#1c1e23', 0.4, 0.7), -0.03, 0.325, 0.009, core);
@@ -632,7 +636,8 @@ export class Stage {
       this.wake(450);
     }
     const s = this.spin;
-    const busy = now < this.busyUntil || scrub.held || !!this.glass?.moving || !!this.swap || s.drag || Math.abs(s.vel) > 0.05 || this.intro < 1;
+    const calm0 = this.reduced();
+    const busy = now < this.busyUntil || scrub.held || !!this.glass?.moving || !!this.swap || s.drag || Math.abs(s.vel) > 0.05 || (!calm0 && (this.now?.sway ?? 0) > 0.05 && window.scrollY < this.h) || this.intro < 1;
     if (!busy && t - this.last < 31) return;
     const gap = t - this.last;
     const dt = this.last ? Math.min(0.05, gap / 1000) : 0.016;
@@ -647,17 +652,15 @@ export class Stage {
     gl.clear();
     const zoom = this.zoom.place(h);
     const posed = this.drawn && this.place(dt);
-    if (zoom !== 'full') {
-      this.backdrop.update(dt, w, h);
-      this.title?.update(dt, w, h, colorById(getColor()).light, calm);
-      this.phones.visible = posed;
-      if (posed && this.screen.update(now)) this.screenTex.needsUpdate = true;
-      gl.render(this.scene, this.camera);
-    }
+    const at = this.now;
+    this.backdrop.update(dt, w, h, [(0.5 + (at?.x ?? 0)) * w, (0.5 - (at ? at.y - at.ay * at.h : 0)) * h], calm);
+    this.chrome?.update(dt, w, h, calm, this.pointer.sx);
+    this.phones.visible = posed;
+    if (posed && this.screen.update(now)) this.screenTex.needsUpdate = true;
+    gl.render(this.scene, this.camera);
     if (zoom !== 'none') this.zoom.render(gl, w, h, calm);
     gl.setRenderTarget(null);
-    const nav = document.getElementById('zoom')?.getBoundingClientRect();
-    this.glass?.render(this.buffer.texture, dt, w, h, !!nav && nav.top < 40 && nav.bottom > 40);
+    this.glass?.render(this.buffer.texture, dt, w, h);
     if (!this.glass) this.blit(this.buffer.texture);
   }
 
@@ -732,6 +735,7 @@ export class Stage {
     this.apertureNow = lerp(this.apertureNow, this.aperture, calm ? 1 : 1 - Math.exp(-10 * dt));
     const theta = (bladeAngle(this.apertureNow) * Math.PI) / 180;
     const time = performance.now() / 1000;
+    const sway = calm ? 0 : Math.sin(time * 0.55) * 0.15 * p.sway;
     const bob = calm ? 0 : Math.sin(time * 0.9) * 0.006 * p.tilt;
     const viewW = VIEW_H * this.camera.aspect;
     // dar ekranda telefonlar iskambil gibi üst üste biner, seçili olan öne çıkar
@@ -748,8 +752,8 @@ export class Stage {
       if (!show) return;
       const pop = on ? 0.09 * row : 0;
       const h = p.h * VIEW_H * (1 + pop) * (on ? 1 : 0.7 + 0.3 * row);
-      const rx = p.rx + (calm ? 0 : ptr.sy * 0.07 * p.tilt);
-      const ry = p.ry + (calm ? 0 : ptr.sx * 0.12 * p.tilt) + s.yaw * (1 - row) + extra - rise * 1.6;
+      const rx = p.rx + (this.tall ? 0 : sway) + (calm ? 0 : ptr.sy * 0.07 * p.tilt);
+      const ry = p.ry + (this.tall ? sway : 0) + (calm ? 0 : ptr.sx * 0.12 * p.tilt) + s.yaw * (1 - row) + extra - rise * 1.6;
       u.root.rotation.set(rx, ry, p.rz);
       u.root.scale.setScalar(h);
       const slot = (i - (this.units.length - 1) / 2) * gap * p.h * VIEW_H * row;

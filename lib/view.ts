@@ -19,6 +19,15 @@ export class ZoomView {
   private cam = new THREE.OrthographicCamera(0, 1, 0, 1, -10, 10);
   private planes: Plane[] = [];
   private wink: Plane | null = null;
+  /** Manzarayı yuvarlak köşeli bir fotoğraf karesine çevirir. */
+  private frame = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({
+    transparent: true, depthTest: false, depthWrite: false,
+    uniforms: { box: { value: new THREE.Vector4() }, res: { value: new THREE.Vector2() }, rad: { value: 28 } },
+    vertexShader: 'varying vec2 vUv; void main(){ vUv = position.xy * 0.5 + 0.5; gl_Position = vec4(position.xy, 0.0, 1.0); }',
+    fragmentShader: `precision highp float; uniform vec4 box; uniform vec2 res; uniform float rad; varying vec2 vUv;
+      void main(){ vec2 p = vec2(vUv.x, 1.0 - vUv.y) * res - box.xy; vec2 q = abs(p) - box.zw + rad; float d = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - rad;
+      gl_FragColor = vec4(0.0, 0.0, 0.0, smoothstep(-0.6, 0.6, d)); }`,
+  }));
   private svg = document.querySelector<SVGSVGElement>('.zoom-scene');
   private job = 0;
   private aspect = 0;
@@ -60,8 +69,10 @@ export class ZoomView {
   }
 
   /** Boşta kalınan anlarda sırayla hazırlar; ekran oranı değişince yeniler. */
-  async prepare(gl: THREE.WebGLRenderer, vw: number, vh: number) {
-    if (!this.svg || (Math.abs(vw / vh - this.aspect) < 0.06 && Math.abs(vw - this.width) < 80)) return;
+  async prepare(gl: THREE.WebGLRenderer) {
+    const vw = this.svg?.clientWidth ?? 0;
+    const vh = this.svg?.clientHeight ?? 0;
+    if (!this.svg || !vw || !vh || (Math.abs(vw / vh - this.aspect) < 0.06 && Math.abs(vw - this.width) < 80)) return;
     this.aspect = vw / vh;
     this.width = vw;
     const job = ++this.job;
@@ -88,11 +99,11 @@ export class ZoomView {
     document.documentElement.classList.add('gl-zoom');
   }
 
-  /** Bölüm ekrandaysa çizer; ekranı tamamen kaplıyorsa 'full' döner. */
-  place(h: number): 'none' | 'part' | 'full' {
+  /** Kare ekranda mı? */
+  place(h: number): 'none' | 'part' {
     const r = this.svg?.getBoundingClientRect();
     if (!r || !zoomState.ready || r.top >= h || r.bottom <= 0) return 'none';
-    return r.top <= 0 && r.bottom >= Math.min(h, window.innerHeight) - 1 ? 'full' : 'part';
+    return 'part';
   }
 
   render(gl: THREE.WebGLRenderer, w: number, h: number, calm: boolean) {
@@ -111,10 +122,16 @@ export class ZoomView {
     const top = Math.max(0, r.top) / h;
     const low = Math.min(h, r.bottom) / h;
     const rt = gl.getRenderTarget()!;
-    rt.scissor.set(0, Math.floor((1 - low) * rt.height), rt.width, Math.ceil((low - top) * rt.height));
+    rt.scissor.set(Math.round((r.left / w) * rt.width), Math.floor((1 - low) * rt.height), Math.round((r.width / w) * rt.width), Math.ceil((low - top) * rt.height));
     rt.scissorTest = true;
     gl.setRenderTarget(rt);
     gl.render(this.scene, this.cam);
+    const u = this.frame.material.uniforms;
+    u.box.value.set(r.left + r.width / 2, r.top + r.height / 2, r.width / 2, r.height / 2);
+    u.res.value.set(w, h);
+    u.rad.value = Math.min(36, r.width * 0.06);
+    this.frame.frustumCulled = false;
+    gl.render(this.frame, this.cam);
     rt.scissorTest = false;
     gl.setRenderTarget(rt);
   }
