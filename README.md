@@ -59,6 +59,6 @@ Next.js 16, React 19, TypeScript, three.js ve Lenis ile yazıldı.
 - 3D model: Apple'ın AR Quick Look dosyasından dönüştürüldü.
 - Duvar kağıtları: Apple, [iDownloadBlog](https://www.idownloadblog.com) üzerinden.
 - Cam kırılması: [liquid-glass-webgl](https://github.com/Zqysl/liquid-glass-webgl) (MIT, Qingyu Zhang) yönteminden uyarlandı.
-- Yazı tipleri: [Inter](https://rsms.me/inter/) ve [Mona Sans](https://github.com/github/mona-sans).
+- Yazı tipleri: Safari’de sistemdeki SF Pro, diğerlerinde [Inter](https://rsms.me/inter/); krom harflerde [Mona Sans](https://github.com/github/mona-sans).
 
 iPhone, Dynamic Island, Siri ve Apple logosu Apple Inc.'in ticari markalarıdır. Model ve duvar kağıtlarının hakları Apple'a aittir.

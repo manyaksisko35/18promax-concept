@@ -37,14 +37,15 @@ export default function Aperture() {
     let last = 0;
     let shown = '';
     const size = () => {
-      const d = Math.min(2, window.devicePixelRatio || 1);
+      const d = Math.min(1.75, window.devicePixelRatio || 1);
       canvas.width = Math.round(canvas.clientWidth * d);
       canvas.height = Math.round(canvas.clientHeight * d);
       scene.draw(f, last / 1000);
     };
     const tick = (t: number) => {
       raf = requestAnimationFrame(tick);
-      if (t - last < 22) return;
+      // değer değişmiyorsa yalnızca çayın buharı kıpırdar
+      if (t - last < (Math.abs(goal.current - f) > 0.004 ? 30 : 90)) return;
       f = lerp(f, goal.current, 1 - Math.exp((-9 * Math.min(60, t - last)) / 1000));
       last = t;
       scene.draw(f, t / 1000);

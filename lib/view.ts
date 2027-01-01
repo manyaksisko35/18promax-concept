@@ -30,6 +30,8 @@ export class ZoomView {
   }));
   private svg = document.querySelector<SVGSVGElement>('.zoom-scene');
   private job = 0;
+  /** Kare son çizimde ekrandaydı. */
+  near = false;
   private aspect = 0;
   private width = 0;
 
@@ -102,8 +104,8 @@ export class ZoomView {
   /** Kare ekranda mı? */
   place(h: number): 'none' | 'part' {
     const r = this.svg?.getBoundingClientRect();
-    if (!r || !zoomState.ready || r.top >= h || r.bottom <= 0) return 'none';
-    return 'part';
+    this.near = !!r && r.top < h && r.bottom > 0;
+    return this.near && zoomState.ready ? 'part' : 'none';
   }
 
   render(gl: THREE.WebGLRenderer, w: number, h: number, calm: boolean) {
@@ -134,6 +136,12 @@ export class ZoomView {
     gl.render(this.frame, this.cam);
     rt.scissorTest = false;
     gl.setRenderTarget(rt);
+  }
+
+  /** Görüntüyü belirleyen her şey: büyütme, göz kırpma ve karenin yeri. */
+  key() {
+    const r = this.svg!.getBoundingClientRect();
+    return `${zoomState.z.toFixed(4)},${Math.round(r.top * 2)},${zoomState.z > 3 && performance.now() % 4700 < 130},${this.job}`;
   }
 
   private clear() {

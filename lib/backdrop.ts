@@ -42,6 +42,9 @@ export class Backdrop {
   private zones = [...document.querySelectorAll<HTMLElement>('[data-glow]')];
   private want = new THREE.Vector3(...GLOW[getColor()]);
   private off: () => void;
+  private touch = window.matchMedia('(pointer: coarse)').matches;
+  /** Zeminin son durumu; sahne değişmediyse kare yeniden çizilmez. */
+  key = '';
 
   constructor() {
     this.mat = new THREE.ShaderMaterial({
@@ -62,7 +65,9 @@ export class Backdrop {
     u.res.value.set(w, h);
     u.spot.value.set(...spot);
     u.glow.value.lerp(this.want, 1 - Math.exp(-4 * dt));
-    if (!calm) u.time.value += dt;
+    // telefonda ışık kendi kendine değil, sayfa kaydıkça gezer
+    if (this.touch) u.time.value = (window.scrollY / h) * 2.6;
+    else if (!calm) u.time.value += dt;
     let goal = 0;
     let beam = 0;
     for (const el of this.zones) {
@@ -74,6 +79,9 @@ export class Backdrop {
     }
     u.power.value += (goal - u.power.value) * (1 - Math.exp(-3.5 * dt));
     u.beam.value += (beam - u.beam.value) * (1 - Math.exp(-2.5 * dt));
+    const g = u.glow.value as THREE.Vector3;
+    const on = u.beam.value > 0.004;
+    this.key = [u.power.value.toFixed(3), on ? u.beam.value.toFixed(3) : 0, on ? u.time.value.toFixed(3) : 0, g.x.toFixed(3), g.y.toFixed(3), g.z.toFixed(3)].join();
   }
 
   dispose() {

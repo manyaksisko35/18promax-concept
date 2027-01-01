@@ -9,9 +9,14 @@
   --accent: #2997ff;
   --edge: 255 255 255;
   --shade: 0 0 0;
+  --font: 'Inter Variable', system-ui, sans-serif;
+  --tight: -0.034em;
   --gut: clamp(20px, 5.4vw, 96px);
   color-scheme: dark;
 }
+/* Safari: sistemin kendi SF Pro'su. Lisansı siteye gömmeye izin vermediği için diğerlerinde en yakın açık yazı tipi
+   kullanılır; Chrome '-apple-system' adını Roboto'ya çevirdiğinden kural yalnızca Safari'ye açık. */
+@supports (hanging-punctuation: first) and (font: -apple-system-body) { :root { --font: -apple-system, 'SF Pro Display', system-ui, sans-serif; --tight: -0.012em; --text: -0.01em; } }
 * { box-sizing: border-box; margin: 0; }
 html { background: var(--bg); -webkit-text-size-adjust: 100%; }
 html.lenis, html.lenis body { height: auto; }
@@ -20,10 +25,10 @@ html.lenis, html.lenis body { height: auto; }
 body {
   background: var(--bg);
   color: var(--fg);
-  font-family: 'Inter Variable', -apple-system, system-ui, sans-serif;
+  font-family: var(--font);
   font-size: 17px;
   line-height: 1.47;
-  letter-spacing: -0.016em;
+  letter-spacing: var(--text, -0.016em);
   -webkit-font-smoothing: antialiased;
   overflow-x: clip;
 }
@@ -35,7 +40,7 @@ dd, dl, figure, fieldset { margin: 0; padding: 0; border: 0; }
 :focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
 ::selection { background: #2997ff66; }
 
-h1, h2, h3 { font-weight: 640; letter-spacing: -0.034em; line-height: 1.07; text-wrap: balance; }
+h1, h2, h3 { font-weight: 600; letter-spacing: var(--tight); line-height: 1.07; text-wrap: balance; }
 h2 { font-size: clamp(2.05rem, 1.2rem + 3.3vw, 4.6rem); }
 h3 { font-size: clamp(1.35rem, 1.15rem + 0.8vw, 1.9rem); letter-spacing: -0.024em; line-height: 1.15; }
 .eyebrow { color: var(--dim); font-size: clamp(1.06rem, 0.95rem + 0.5vw, 1.5rem); font-weight: 620; letter-spacing: -0.018em; line-height: 1.2; }
@@ -88,8 +93,8 @@ h3 { font-size: clamp(1.35rem, 1.15rem + 0.8vw, 1.9rem); letter-spacing: -0.024e
 /* Dokunmatikte akan kartlar: parmakla birlikte kayan CSS camı */
 @media (pointer: coarse) {
   .gl-glass .flow .glass, .gl-glass .highlights .glass {
-    background: linear-gradient(160deg, #ffffff1f, #ffffff0a 44%, #ffffff14);
-    -webkit-backdrop-filter: blur(7px) saturate(1.6); backdrop-filter: blur(7px) saturate(1.6);
+    /* arkası zaten yumuşak ışık: bulanıklaştırmak görünmez, ama her karede telefonu yorar */
+    background: linear-gradient(160deg, #ffffff24, #ffffff0d 44%, #ffffff1a);
     box-shadow: inset 1px 1.2px 0.6px -0.4px #ffffffa6, inset -1px -1.2px 0.6px -0.4px #ffffff59, inset 0 0 18px #ffffff0d;
   }
 }
@@ -170,7 +175,7 @@ main { position: relative; overflow-x: clip; }
 .hero-word { position: absolute; left: 50%; top: 15svh; width: min(74vw, 122svh); height: min(25vw, 41svh); translate: -50% 0; color: transparent; overflow: hidden; user-select: none; }
 .hero-title { position: absolute; left: var(--gut); top: calc(100svh - max(44px, env(safe-area-inset-bottom))); translate: 0 -100%; display: grid; gap: 4px; }
 .hero-title span { font-size: clamp(1.25rem, 1rem + 1vw, 1.75rem); letter-spacing: -0.022em; }
-.hero-title strong { font-size: clamp(2.6rem, 1.4rem + 4.4vw, 5.4rem); font-weight: 640; letter-spacing: -0.042em; }
+.hero-title strong { font-size: clamp(2.6rem, 1.4rem + 4.4vw, 5.4rem); font-weight: 600; letter-spacing: var(--tight); }
 .hero-cta { position: absolute; right: var(--gut); top: calc(100svh - max(52px, env(safe-area-inset-bottom))); translate: 0 -100%; display: flex; gap: 12px; }
 
 /* Öne çıkanlar */

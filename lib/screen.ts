@@ -14,12 +14,16 @@ export type ScreenState = {
   siri: SiriLine | null;
 };
 
-const FONT = '"Inter Variable", system-ui, sans-serif';
+/** Sayfayla aynı yazı tipi: Safari'de SF Pro, diğerlerinde Inter. */
+let face = '';
 const CX = SCREEN_W / 2;
 const ISLAND = { y: 31, w: 212, h: 78 };
 const TIMER_LEN = 12 * 60;
 
-const font = (size: number, weight = 500) => `${weight} ${size}px ${FONT}`;
+const font = (size: number, weight = 500) => {
+  face ||= getComputedStyle(document.documentElement).getPropertyValue('--font').trim() || 'system-ui';
+  return `${weight} ${size}px ${face}`;
+};
 const pad = (n: number) => String(n).padStart(2, '0');
 const hhmm = (d: Date) => `${pad(d.getHours())}:${pad(d.getMinutes())}`;
 const dayName = new Intl.DateTimeFormat('tr-TR', { weekday: 'long', day: 'numeric', month: 'long' });
@@ -69,6 +73,7 @@ export class PhoneScreen {
   private t0 = performance.now();
   private lastMinute = -1;
   private dirty = true;
+  private touch = window.matchMedia('(pointer: coarse)').matches;
   private last = 0;
 
   constructor() {
@@ -124,8 +129,9 @@ export class PhoneScreen {
     this.island.w = px(this.island.w, on ? size[0] : ISLAND.w);
     this.island.h = px(this.island.h, on ? size[1] : ISLAND.h);
 
-    const live = w.island > 0.01 || (w.siri > 0.01 && now - this.siriStart < 9000) || w.charge > 0.01;
-    const due = now - this.last > (moving ? 24 : 40);
+    // dokuyu GPU'ya yüklemek pahalı: duran ekran hiç, canlı ekran telefonda saniyede 15 kez yenilenir
+    const live = w.island > 0.01 || (w.siri > 0.01 && now - this.siriStart < 9000);
+    const due = now - this.last > (moving ? (this.touch ? 32 : 24) : this.touch ? 66 : 40);
     if (!(this.dirty || minute !== this.lastMinute || ((moving || live) && due))) {
       return false;
     }

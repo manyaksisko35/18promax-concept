@@ -153,6 +153,7 @@ export class GlassLayer {
   private copy: THREE.ShaderMaterial;
   private rts: THREE.WebGLRenderTarget[] = [];
   private rtKey = '';
+  private bands: [number, number][] = [];
   private states = new WeakMap<HTMLElement, State>();
   private view = new THREE.Vector2(1, 1);
   private tint = new THREE.Vector3(0.085, 0.085, 0.092);
@@ -239,10 +240,18 @@ export class GlassLayer {
     this.gl.render(this.scene, this.cam);
   }
 
+  /** Ekranın yalnızca cam bulunan yatay şeritlerini işler. */
   private smear(mat: THREE.ShaderMaterial, src: THREE.Texture, to: THREE.WebGLRenderTarget, x: number, y: number) {
     mat.uniforms.src.value = src;
     mat.uniforms.dir.value.set(x, y);
-    this.pass(mat, to);
+    to.scissorTest = true;
+    for (const [top, low] of this.bands) {
+      const a = Math.max(0, Math.floor((1 - low / this.view.y) * to.height));
+      const b = Math.min(to.height, Math.ceil((1 - top / this.view.y) * to.height));
+      if (b <= a) continue;
+      to.scissor.set(0, a, to.width, b - a);
+      this.pass(mat, to);
+    }
   }
 
   /** Sahne dokusunu ekrana basar ve üstüne camları çizer. */
@@ -250,6 +259,18 @@ export class GlassLayer {
     this.fit(w, h);
     const [silk, a, soft, b, mist] = this.rts;
     this.view.set(w, h);
+    const list: { g: GlassEntry; r: DOMRect }[] = [];
+    for (const g of glasses) {
+      if (this.touch && g.node.closest('.flow, .highlights')) continue;
+      const r = g.node.getBoundingClientRect();
+      if (r.width >= 8 && r.bottom > -PAD && r.top < h + PAD) list.push({ g, r });
+    }
+    this.bands = [];
+    for (const { r } of [...list].sort((p, q) => p.r.top - q.r.top)) {
+      const last = this.bands[this.bands.length - 1];
+      if (last && r.top - 44 <= last[1]) last[1] = Math.max(last[1], r.bottom + 44);
+      else this.bands.push([r.top - 44, r.bottom + 44]);
+    }
     this.smear(this.down, frame, silk, 0.75 / silk.width, 0.75 / silk.height);
     this.smear(this.blur, silk.texture, a, 1 / a.width, 0);
     this.smear(this.blur, a.texture, soft, 0, 1 / a.height);
@@ -269,10 +290,7 @@ export class GlassLayer {
     const src = this.gl.domElement;
     const k = src.width / w;
     const later: { g: GlassEntry; r: DOMRect }[] = [];
-    for (const g of glasses) {
-      if (this.touch && g.node.closest('.flow, .highlights')) continue;
-      const r = g.node.getBoundingClientRect();
-      if (r.width < 8 || r.bottom < -PAD || r.top > h + PAD) continue;
+    for (const { g, r } of list) {
       this.draw(g, r, dt, calm);
       if (g.over) later.push({ g, r });
     }

@@ -96,10 +96,13 @@ export class Stage {
   private readyAt = Infinity;
   private busyUntil = 0;
   private wasBusy = false;
+  private painted = '';
+  private overlay = '';
   private scrollAt = -1;
   private buffer: THREE.WebGLRenderTarget | null = null;
   private drawn = false;
   private live = false;
+  private touch = window.matchMedia('(pointer: coarse)').matches;
   private intro = 0;
   private w = 1;
   private h = 1;
@@ -605,6 +608,16 @@ export class Stage {
     }
   }
 
+  private stamp = 0;
+  /** Sahnede görünen her şeyin durumu. */
+  private signature(zoomed: boolean) {
+    const p = this.now;
+    const n = (v: number) => Math.round(v * 2000);
+    const phone = p && this.phones.visible ? [...Object.values(p).map(n), n(this.pointer.sx), n(this.pointer.sy), n(this.spin.yaw), n(this.apertureNow * 4), this.swap ? this.swap.t : '', this.active, this.intro].join() : '';
+    const sway = this.phones.visible && p && p.sway > 0.01 ? performance.now() : '';
+    return [phone, sway, this.stamp, this.chrome?.mesh.visible ? performance.now() : '', zoomed ? this.zoom.key() : ''].join('|');
+  }
+
   /** Kısa süre tam hızda çizer; sonra sahne sakinse saniyede 30 kareye iner. */
   private wake(ms: number) {
     this.busyUntil = Math.max(this.busyUntil, performance.now() + ms);
@@ -612,15 +625,15 @@ export class Stage {
 
   /** Çözünürlük: ekranın kendi yoğunluğu, çok büyük ekranlarda piksel bütçesiyle. 1'in altına inmez. */
   private sharpen() {
-    const touch = window.matchMedia('(pointer: coarse)').matches;
-    const own = Math.min(window.devicePixelRatio || 1, touch ? 2.5 : 2);
-    const budget = Math.sqrt((touch ? 2.6e6 : 5e6) / (this.w * this.h));
-    this.dpr = Math.max(Math.min(1, own), Math.min(own, budget) * this.quality);
+    const touch = this.touch;
+    const own = Math.min(window.devicePixelRatio || 1, 2);
+    const budget = Math.sqrt((touch ? 1.45e6 : 4e6) / (this.w * this.h));
+    this.dpr = Math.max(Math.min(touch ? 1.3 : 1, own), Math.min(own, budget) * this.quality);
     this.renderer.setPixelRatio(this.dpr);
     const { width, height } = this.canvas;
     if (this.buffer?.width === width && this.buffer.height === height) return;
     this.buffer?.dispose();
-    const rt = new THREE.WebGLRenderTarget(width, height, { samples: 4, colorSpace: THREE.SRGBColorSpace });
+    const rt = new THREE.WebGLRenderTarget(width, height, { samples: touch ? 2 : 4, colorSpace: THREE.SRGBColorSpace });
     rt.texture.internalFormat = 'RGBA8';
     // three, ton eşlemesini ve sRGB çıkışını yalnızca ekrana ya da bu işareti taşıyan hedefe uygular
     (rt as THREE.WebGLRenderTarget & { isXRRenderTarget: boolean }).isXRRenderTarget = true;
@@ -637,28 +650,43 @@ export class Stage {
     }
     const s = this.spin;
     const calm0 = this.reduced();
-    const busy = now < this.busyUntil || scrub.held || !!this.glass?.moving || !!this.swap || s.drag || Math.abs(s.vel) > 0.05 || (!calm0 && (this.now?.sway ?? 0) > 0.05 && window.scrollY < this.h) || this.intro < 1;
-    if (!busy && t - this.last < 31) return;
+    const busy = now < this.busyUntil || scrub.held || !!this.glass?.moving || !!this.swap || s.drag || Math.abs(s.vel) > 0.05 || (!calm0 && !this.touch && (this.now?.sway ?? 0) > 0.05 && window.scrollY < this.h) || this.intro < 1;
+    // telefon sahnede değilken zeminde yalnızca ağır bir ışık gezer; kaydırırken bile sık çizmeye gerek yok
+    const still = !!this.now && Math.abs(this.now.y) > 1.3 && !this.zoom.near && !this.glass?.moving && !scrub.held;
+    if (still ? t - this.last < (this.touch ? 62 : 31) : !busy && t - this.last < 31) return;
     const gap = t - this.last;
     const dt = this.last ? Math.min(0.05, gap / 1000) : 0.016;
-    if (busy && this.wasBusy) this.adapt(gap, now);
-    this.wasBusy = busy;
+    if (busy && !still && this.wasBusy) this.adapt(gap, now);
+    this.wasBusy = busy && !still;
     this.last = t;
 
     const gl = this.renderer;
     const { w, h } = this;
     const calm = this.reduced();
-    gl.setRenderTarget(this.buffer);
-    gl.clear();
     const zoom = this.zoom.place(h);
     const posed = this.drawn && this.place(dt);
     const at = this.now;
     this.backdrop.update(dt, w, h, [(0.5 + (at?.x ?? 0)) * w, (0.5 - (at ? at.y - at.ay * at.h : 0)) * h], calm);
     this.chrome?.update(dt, w, h, calm, this.pointer.sx);
     this.phones.visible = posed;
-    if (posed && this.screen.update(now)) this.screenTex.needsUpdate = true;
-    gl.render(this.scene, this.camera);
-    if (zoom !== 'none') this.zoom.render(gl, w, h, calm);
+    if (posed && this.screen.update(now)) {
+      this.screenTex.needsUpdate = true;
+      this.stamp++;
+    }
+    // değişmeyen sahne yeniden çizilmez; saklanan kare kullanılır
+    const key = posed || zoom !== 'none' || this.chrome?.mesh.visible ? this.signature(zoom !== 'none') : '-';
+    const look = `${key}|${this.backdrop.key}|${this.buffer.width}`;
+    const same = look === this.painted;
+    if (!same) {
+      this.painted = look;
+      gl.setRenderTarget(this.buffer);
+      gl.clear();
+      gl.render(this.scene, this.camera);
+      if (zoom !== 'none') this.zoom.render(gl, w, h, calm);
+    }
+    const over = `${window.scrollY}|${w}|${h}`;
+    if (same && over === this.overlay && !this.glass?.moving && !scrub.held && now > this.busyUntil) return;
+    this.overlay = over;
     gl.setRenderTarget(null);
     this.glass?.render(this.buffer.texture, dt, w, h);
     if (!this.glass) this.blit(this.buffer.texture);
@@ -678,18 +706,38 @@ export class Stage {
     this.renderer.render(this.plain, this.camera);
   }
 
-  /** Cihaz sürekli yetişemiyorsa çözünürlüğü bir kez hafifçe, gerekirse bir kez daha düşürür. */
+  private sum = 0;
+  /** Son düşürmeden önceki ortalama kare süresi; düşürmek işe yaramadıysa karar geri alınır. */
+  private before = 0;
+  private fixed = false;
+  /**
+   * Cihaz sürekli yetişemiyorsa çözünürlüğü hafifçe düşürür. Pil tasarrufunda tarayıcı kareyi 30'a
+   * sabitler; orada düşürmek hızlandırmaz, yalnızca görüntüyü bozar. Bu yüzden sonuç ölçülür.
+   */
   private adapt(ms: number, now: number) {
-    if (now - this.readyAt < 2500 || ms > 250) return;
+    if (this.fixed || now - this.readyAt < 2500 || ms > 250) return;
     this.frames++;
+    this.sum += ms;
     if (ms > 25) this.slow++;
     if (this.frames < 80) return;
-    if (this.slow > 48 && this.quality > 0.7) {
-      this.quality = this.quality > 0.9 ? 0.82 : 0.68;
+    const mean = this.sum / this.frames;
+    const slow = this.slow > 48;
+    this.frames = this.slow = this.sum = 0;
+    if (this.before && mean > this.before * 0.9) {
+      this.quality = Math.min(1, this.quality > 0.8 ? 1 : 0.82);
+      this.fixed = true;
       this.sharpen();
+      return;
     }
-    this.frames = 0;
-    this.slow = 0;
+    this.before = 0;
+    if (!slow) return;
+    if (this.quality <= 0.7) {
+      this.fixed = true;
+      return;
+    }
+    this.before = mean;
+    this.quality = this.quality > 0.9 ? 0.82 : 0.68;
+    this.sharpen();
   }
 
   private place(dt: number): boolean {
@@ -736,7 +784,7 @@ export class Stage {
     const theta = (bladeAngle(this.apertureNow) * Math.PI) / 180;
     const time = performance.now() / 1000;
     const sway = calm ? 0 : Math.sin(time * 0.55) * 0.15 * p.sway;
-    const bob = calm ? 0 : Math.sin(time * 0.9) * 0.006 * p.tilt;
+    const bob = calm || this.touch ? 0 : Math.sin(time * 0.9) * 0.006 * p.tilt;
     const viewW = VIEW_H * this.camera.aspect;
     // dar ekranda telefonlar iskambil gibi üst üste biner, seçili olan öne çıkar
     const size = p.h * VIEW_H;
