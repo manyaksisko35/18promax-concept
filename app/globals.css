@@ -161,7 +161,7 @@ main { position: relative; overflow-x: clip; }
 .sec + .sec { margin-top: -100vh; margin-top: -100svh; }
 .hero + .highlights { margin-top: -40svh; }
 .highlights + .sec, .flow + .sec { margin-top: -30svh; }
-.sec + .flow { margin-top: -55svh; }
+.sec + .flow { margin-top: -45svh; }
 .pin { position: sticky; z-index: 3; top: 0; height: 100vh; height: 100svh; overflow: clip; padding: 96px var(--gut) max(32px, env(safe-area-inset-bottom)); }
 .flow { position: relative; z-index: 3; padding: clamp(110px, 18vh, 200px) var(--gut); }
 .wrap { max-width: 1060px; margin: 0 auto; }

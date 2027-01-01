@@ -6,11 +6,14 @@ import { pageHeight } from './scroll';
  * içerikleri hiç kaymaz: eskisi yerinde solar, yenisi yerinde belirir, cam da onlarla birlikte.
  */
 export const LEAD = 0.5;
+/** Telefon, biten bölümün yazısı sönerken yola çıkar; yeni yazı okunur hale gelmeden yerine oturur (sınırdan uzaklık). */
+export const LEAVE = 0.34;
+export const ARRIVE = 0.26;
 
-/** in, out: belirmenin başladığı ve solmanın bittiği yer, bölüm sınırından ekran boyu cinsinden uzaklık. */
+/** in, out: belirmenin başladığı ve solmanın bittiği yer, bölüm sınırından ekran boyu cinsinden uzaklık. Arada telefon yer değiştirir. */
 type Pin = { pin: HTMLElement; first: boolean; start: number; end: number; in: number; out: number; v: number; shown: number };
 let pins: Pin[] = [];
-/** Akan kartların yanında içerikler üst üste binmesin diye pay geniş, iki yapışkan bölüm arasında dar. */
+/** Akan kartların yanında içerikler üst üste binmesin diye pay daha geniş. */
 const FLOW = '.flow, .highlights';
 const values = new WeakMap<Element, number>();
 const ramp = (x: number) => {
@@ -26,7 +29,7 @@ export function measurePins() {
     const near = (el: Element | null) => !!el?.matches(FLOW);
     return {
       pin, first: i === 0, start, end: start + sec.offsetHeight - vh,
-      in: near(sec.previousElementSibling) ? 0.16 : 0.05, out: near(sec.nextElementSibling) ? 0.22 : 0.08,
+      in: near(sec.previousElementSibling) ? 0.16 : 0.1, out: near(sec.nextElementSibling) ? 0.26 : 0.2,
       v: pins[i]?.v ?? -1, shown: pins[i]?.shown ?? -1,
     };
   });
@@ -40,7 +43,7 @@ export function updatePins(dt = 0) {
   for (const p of pins) {
     const from = (y - p.start) / vh;
     const left = (p.end - y) / vh;
-    const goal = Math.min(p.first ? 1 : ramp((from - p.in) / 0.3), ramp((left - p.out) / 0.3));
+    const goal = Math.min(p.first ? 1 : ramp((from - p.in) / 0.28), ramp((left - p.out) / (0.48 - p.out)));
     // hızlı kaydırınca içerik bir anda yok olmaz; ama bölüm yapışkanlıktan çıkmadan mutlaka kaybolur
     const limit = Math.min(p.first ? 1 : from / p.in, left / p.out, 1);
     let v = p.v < 0 || Math.abs(goal - p.v) < 0.006 ? goal : p.v + (goal - p.v) * k;

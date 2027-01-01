@@ -9,7 +9,7 @@ import { clamp01, lerp, pageHeight, smooth } from './scroll';
 import { Backdrop } from './backdrop';
 import { GlassLayer } from './glass';
 import { Chrome } from './chrome';
-import { LEAD, fadeOf, measurePins } from './fade';
+import { ARRIVE, LEAD, LEAVE, fadeOf, measurePins } from './fade';
 import { ZoomView } from './view';
 import { scrub } from './scrub';
 
@@ -72,6 +72,9 @@ const DEPTH_BOTH = depthOnly(THREE.DoubleSide);
 const decodeScreen = (s: { fragmentShader: string }) => {
   s.fragmentShader = s.fragmentShader.replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance *= sRGBTransferEOTF(texture2D(emissiveMap, vEmissiveMapUv)).rgb;');
 };
+
+/** İki poz da ekranın dışında ve karşı uçlarda mı. */
+const across = (a: Pose, b: Pose) => a.y * b.y < 0 && [a, b].every((p) => Math.abs(p.y) > 0.5 + p.h * 0.55);
 
 export type StageStatus = 'loading' | 'ready' | 'failed';
 
@@ -326,8 +329,11 @@ export class Stage {
       const el = document.getElementById(k.id);
       if (!el) return [];
       const top = el.getBoundingClientRect().top + window.scrollY;
-      const lead = k.id !== 'giris' && el.querySelector(':scope > .pin') ? LEAD * vh : 0;
-      const y = top + lead + k.at * Math.max(0, el.offsetHeight - vh - lead * 2) + (k.off ?? 0) * vh;
+      const held = k.id !== 'giris' && !!el.querySelector(':scope > .pin');
+      // off verilen ara kareler bölümün içerik aralığına, diğerleri telefonun varış ve kalkışına bağlıdır
+      const a = held ? (k.off === undefined ? ARRIVE : LEAD) * vh : 0;
+      const b = held ? (k.off === undefined ? LEAVE : LEAD) * vh : 0;
+      const y = top + a + k.at * Math.max(0, el.offsetHeight - vh - a - b) + (k.off ?? 0) * vh;
       let pose = this.tall ? k.tall : k.wide;
       if (k.on) {
         // girişte telefon krom harflerin tam ortasında durur ve onlarla büyür
@@ -359,6 +365,8 @@ export class Stage {
       if (y > k[i].y) continue;
       const a = k[i - 1];
       const b = k[i];
+      // ekranın bir ucundan öbürüne: ara konumlar yok, yoksa telefon sahnenin içinden geçer
+      if (across(a.pose, b.pose)) return { ...(y - a.y < b.y - y ? a : b).pose };
       const t = smooth((y - a.y) / Math.max(1, b.y - a.y));
       const out = { ...a.pose };
       (Object.keys(out) as (keyof Pose)[]).forEach((p) => {
@@ -819,7 +827,7 @@ export class Stage {
     const calm = this.reduced();
     const k = calm || !this.now || !dt ? 1 : 1 - Math.exp(-9 * dt);
     // ekran dışından ekran dışına: aradan geçmeden yer değiştir
-    if (!this.now || Math.abs(goal.y - this.now.y) > 2.3) this.now = goal;
+    if (!this.now || Math.abs(goal.y - this.now.y) > 2.3 || across(this.now, goal)) this.now = goal;
     else for (const p of Object.keys(goal) as (keyof Pose)[]) this.now[p] = lerp(this.now[p], goal[p], k);
     const p = this.now;
 

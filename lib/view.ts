@@ -18,14 +18,16 @@ export class ZoomView {
   private set = '';
   private dead = false;
   near = false;
-  /** Manzarayı yuvarlak köşeli bir fotoğraf karesine çevirir. */
+  /** Manzaranın çizildiği ara doku: ekranla aynı piksellerde, böylece keskinlik kaybolmaz. */
+  private shot: THREE.WebGLRenderTarget | null = null;
+  /** Manzarayı yuvarlak köşeli bir kare olarak sahnenin üstüne basar; solarken arkası görünür. */
   private frame = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({
-    transparent: true, depthTest: false, depthWrite: false,
-    uniforms: { box: { value: new THREE.Vector4() }, res: { value: new THREE.Vector2() }, rad: { value: 28 }, dark: { value: 0 } },
+    transparent: true, depthTest: false, depthWrite: false, toneMapped: false,
+    uniforms: { map: { value: null }, at: { value: new THREE.Vector4() }, box: { value: new THREE.Vector4() }, res: { value: new THREE.Vector2() }, rad: { value: 28 }, fade: { value: 1 } },
     vertexShader: 'varying vec2 vUv; void main(){ vUv = position.xy * 0.5 + 0.5; gl_Position = vec4(position.xy, 0.0, 1.0); }',
-    fragmentShader: `precision highp float; uniform vec4 box; uniform vec2 res; uniform float rad, dark; varying vec2 vUv;
+    fragmentShader: `precision highp float; uniform sampler2D map; uniform vec4 at, box; uniform vec2 res; uniform float rad, fade; varying vec2 vUv;
       void main(){ vec2 p = vec2(vUv.x, 1.0 - vUv.y) * res - box.xy; vec2 q = abs(p) - box.zw + rad; float d = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - rad;
-      gl_FragColor = vec4(0.0, 0.0, 0.0, max(dark, smoothstep(-0.6, 0.6, d))); }`,
+      gl_FragColor = vec4(texture2D(map, (gl_FragCoord.xy - at.xy) / at.zw).rgb, (1.0 - smoothstep(-0.6, 0.6, d)) * fade); }`,
   }));
 
   constructor() {
@@ -83,30 +85,53 @@ export class ZoomView {
     const vh = H / z;
     const s = Math.max(r.width / (W / z), r.height / vh);
     const cy = vh * 0.06;
-    this.cam.left = -(r.left + r.width / 2) / s;
-    this.cam.right = this.cam.left + w / s;
-    this.cam.top = cy - (r.top + r.height / 2) / s;
-    this.cam.bottom = this.cam.top + h / s;
+    // kutunun ekrandaki pikselleri (y yukarıdan)
+    const rt = gl.getRenderTarget()!;
+    const k = rt.width / w;
+    const x0 = Math.max(0, Math.floor(r.left * k));
+    const x1 = Math.min(rt.width, Math.ceil(r.right * k));
+    const y0 = Math.max(0, Math.floor(r.top * k));
+    const y1 = Math.min(rt.height, Math.ceil(r.bottom * k));
+    if (x1 <= x0 || y1 <= y0) return;
+    const across = (x: number) => (x / k - r.left - r.width / 2) / s;
+    const down = (y: number) => cy + (y / k - r.top - r.height / 2) / s;
+    this.cam.left = across(x0);
+    this.cam.right = across(x1);
+    this.cam.top = down(y0);
+    this.cam.bottom = down(y1);
     this.cam.updateProjectionMatrix();
     // yalnızca iki komşu adım gerekli
     const at = Math.log2(z / 0.5);
     this.planes.forEach((m, i) => (m.visible = i === Math.floor(at + 0.001) || i === Math.ceil(at - 0.001)));
     this.wink!.visible = this.winking(calm);
-    const top = Math.max(0, r.top) / h;
-    const low = Math.min(h, r.bottom) / h;
-    const rt = gl.getRenderTarget()!;
-    rt.scissor.set(Math.round((r.left / w) * rt.width), Math.floor((1 - low) * rt.height), Math.round((r.width / w) * rt.width), Math.ceil((low - top) * rt.height));
-    rt.scissorTest = true;
-    gl.setRenderTarget(rt);
+    const shot = this.shotFor(x1 - x0, y1 - y0);
+    gl.setRenderTarget(shot);
+    gl.clear();
     gl.render(this.scene, this.cam);
     const u = this.frame.material.uniforms;
+    u.map.value = shot.texture;
+    u.at.value.set(x0, rt.height - y1, x1 - x0, y1 - y0);
     u.box.value.set(r.left + r.width / 2, r.top + r.height / 2, r.width / 2, r.height / 2);
     u.res.value.set(w, h);
     u.rad.value = Math.min(36, r.width * 0.06);
-    u.dark.value = 1 - fadeOf(this.box!);
+    u.fade.value = fadeOf(this.box!);
+    rt.scissor.set(x0, rt.height - y1, x1 - x0, y1 - y0);
+    rt.scissorTest = true;
+    gl.setRenderTarget(rt);
     gl.render(this.frame, this.cam);
     rt.scissorTest = false;
     gl.setRenderTarget(rt);
+  }
+
+  private shotFor(w: number, h: number) {
+    if (this.shot?.width === w && this.shot.height === h) return this.shot;
+    this.shot?.dispose();
+    const rt = new THREE.WebGLRenderTarget(w, h, { depthBuffer: false, colorSpace: THREE.SRGBColorSpace });
+    rt.texture.internalFormat = 'RGBA8';
+    // sahne tamponundaki gibi: renkler sRGB olarak yazılır (bkz. Stage.sharpen)
+    (rt as THREE.WebGLRenderTarget & { isXRRenderTarget: boolean }).isXRRenderTarget = true;
+    this.shot = rt;
+    return rt;
   }
 
   private winking(calm: boolean) {
@@ -128,6 +153,7 @@ export class ZoomView {
   dispose() {
     this.dead = true;
     this.clear();
+    this.shot?.dispose();
     this.frame.geometry.dispose();
     this.frame.material.dispose();
     zoomState.ready = false;

@@ -48,24 +48,24 @@ const AWAY = { y: 1.4, h: 0.5, ry: PI };
 const BELOW = { y: -1.4, h: 0.5, ry: PI * 0.3 };
 
 /**
- * at: bölümün içeriği görünürkenki ilerleme (0..1); geçişler iki bölüm arasındaki bir ekranlık aralıkta olur.
+ * at: bölümün içeriği görünürkenki ilerleme (0..1); geçişler iki bölüm arasında, yazılar sönükken olur (LEAVE, ARRIVE).
  * off: ekran boyu cinsinden ek kaydırma. Ekran dışındaki AWAY -> BELOW arası telefon görünmeden yer değiştirir.
  */
 export const KEYS: Key[] = [
   { id: 'giris', at: 0, on: '.hero-word', ...same({ h: 0.9, rx: 1.4, ry: PI, rz: PI / 2, tilt: 0.3, sway: 1 }, { rx: 0.03, ry: PI + 1.34, rz: 0 }) },
-  { id: 'giris', at: 0, off: 0.28, on: '.hero-word', ...same({ h: 0.9, rx: 1.4, ry: PI, rz: PI / 2, tilt: 0.3, sway: 1 }, { rx: 0.03, ry: PI + 1.34, rz: 0 }) },
+  { id: 'giris', at: 0, off: 0.34, on: '.hero-word', ...same({ h: 0.9, rx: 1.4, ry: PI, rz: PI / 2, tilt: 0.3, sway: 1 }, { rx: 0.03, ry: PI + 1.34, rz: 0 }) },
   { id: 'giris', at: 0, off: 0.85, ...same({ ...AWAY, h: 0.8, rx: 0.9, rz: PI / 2 }, { rx: 0.1, ry: PI + 0.5, rz: 0, h: 0.5 }) },
   { id: 'tasarim', at: 0, off: -1.02, ...same({ ...AWAY }) },
   { id: 'tasarim', at: 0, off: -1, ...same({ ...BELOW, h: 0.7 }, { h: 0.45 }) },
-  { id: 'tasarim', at: 0, off: -0.1, ...same({ x: 0, y: -0.02, h: 0.72, rx: 0.04, ry: PI * 0.75 }, { h: 0.42, y: 0.02 }) },
-  { id: 'tasarim', at: 0.14, fit: ROW, ...lineup },
+  { id: 'tasarim', at: 0, off: -0.4, ...same({ x: 0, y: -0.02, h: 0.72, rx: 0.04, ry: PI * 0.75 }, { h: 0.42, y: 0.02 }) },
+  { id: 'tasarim', at: 0, off: -0.14, fit: ROW, ...lineup },
   { id: 'tasarim', at: 1, fit: ROW, ...lineup },
   { id: 'diyafram', at: 0, ...lens },
   { id: 'diyafram', at: 1, ...lens },
-  { id: 'zoom', at: 0, off: -0.15, ...same({ x: 0, y: -1.5, h: 1.4, rx: -0.4, ry: PI + 0.5 }) },
-  { id: 'performans', at: 0, off: -0.77, ...same({ x: 0.2, y: -1.5, h: 0.66 }, { x: 0, h: 0.36 }) },
-  { id: 'performans', at: 0, off: -0.75, ...same({ x: 0.2, y: 1.2, h: 0.66, ry: -0.3 }, { x: 0, h: 0.36 }) },
-  { id: 'performans', at: 0.02, ...same({ x: 0.2, y: -0.02, h: 0.7, rx: 0.1, ry: -0.6 }, { x: 0, y: 0.18, h: 0.38 }) },
+  { id: 'zoom', at: 0, off: -0.34, ...same({ x: 0, y: -1.5, h: 1.4, rx: -0.4, ry: PI + 0.5 }) },
+  { id: 'performans', at: 0, off: -0.84, ...same({ x: 0.2, y: -1.5, h: 0.66 }, { x: 0, h: 0.36 }) },
+  { id: 'performans', at: 0, off: -0.82, ...same({ x: 0.2, y: 0.9, h: 0.66, ry: -0.3 }, { x: 0, h: 0.36 }) },
+  { id: 'performans', at: 0.02, fit: ABOVE, ...same({ x: 0.2, y: -0.02, h: 0.7, rx: 0.1, ry: -0.6 }, { x: 0, y: 0.18, h: 0.38 }) },
   { id: 'performans', at: 0.3, fit: ABOVE, ...open },
   { id: 'performans', at: 1, fit: ABOVE, ...open },
   { id: 'pil', at: 0, below: true, ...power },
